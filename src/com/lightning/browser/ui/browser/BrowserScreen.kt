@@ -899,6 +899,16 @@ fun BrowserScreen(
                                 downloadPopup = null
                                 duplicateDownload = DuplicateDownloadPrompt.BlobTemp(existing, suggested, mime, temp)
                             },
+                            onBlobDataConfirm = { base64Data, fileName, mimeType ->
+                                downloadConfirmPrompt = PendingDownload(
+                                    url = base64Data,
+                                    userAgent = null,
+                                    contentDisposition = null,
+                                    mimeType = mimeType,
+                                    isBlobData = true,
+                                    blobFileName = fileName,
+                                )
+                            },
                             onBlocked = onBlocked,
                             onDnsResolved = onDnsResolved,
                             onPrintRequest = onPrintRequest,
@@ -1285,7 +1295,8 @@ fun BrowserScreen(
     downloadConfirmPrompt?.let { pending ->
         val colors = LightningTheme.colors
         val initialName = remember(pending) {
-            BrowserDownloads.fileNameFrom(pending.contentDisposition, pending.url, pending.mimeType)
+            pending.blobFileName?.takeIf { it.isNotBlank() }
+                ?: BrowserDownloads.fileNameFrom(pending.contentDisposition, pending.url, pending.mimeType)
         }
         var draftName by remember(pending) { mutableStateOf(initialName) }
         var selectedRelativePath by remember(pending) {
@@ -1398,14 +1409,23 @@ fun BrowserScreen(
                     TextButton(onClick = {
                         val finalName = draftName.trim().ifEmpty { initialName }
                         downloadConfirmPrompt = null
-                        proceedDownload(
-                            pending.url,
-                            pending.userAgent,
-                            pending.contentDisposition,
-                            pending.mimeType,
-                            finalName,
-                            selectedRelativePath,
-                        )
+                        if (pending.isBlobData) {
+                            BrowserDownloads.saveDataOrBlob(
+                                context,
+                                pending.url,
+                                finalName,
+                                pending.mimeType.orEmpty(),
+                            )
+                        } else {
+                            proceedDownload(
+                                pending.url,
+                                pending.userAgent,
+                                pending.contentDisposition,
+                                pending.mimeType,
+                                finalName,
+                                selectedRelativePath,
+                            )
+                        }
                     }) {
                         Text(stringResource(R.string.dl_prompt_save), color = colors.primary)
                     }
@@ -1911,6 +1931,7 @@ class BlobDownloadBridge(
     private val onStart: (fileName: String) -> Unit,
     private val onComplete: (fileName: String) -> Unit,
     private val onDuplicate: (existingName: String, suggestedName: String, mimeType: String, tempFile: File) -> Unit,
+    private val onBlobDataConfirm: (base64Data: String, fileName: String, mimeType: String) -> Unit,
 ) {
     @JavascriptInterface
     fun receiveBlobChunk(
@@ -1935,7 +1956,7 @@ class BlobDownloadBridge(
 
     @JavascriptInterface
     fun receiveBlobData(base64Data: String, fileName: String, mimeType: String) {
-        BrowserDownloads.saveDataOrBlob(context, base64Data, fileName, mimeType)
+        onBlobDataConfirm(base64Data, fileName, mimeType)
     }
 }
 
@@ -2164,6 +2185,7 @@ private fun BrowserPage(
     onDownloadStart: (String) -> Unit,
     onDownloadComplete: (String) -> Unit,
     onDuplicateBlob: (String, String, String, File) -> Unit,
+    onBlobDataConfirm: (String, String, String) -> Unit,
     onBlocked: () -> Unit,
     onDnsResolved: () -> Unit,
     onHttpError: (String, Int) -> Unit,
@@ -2290,6 +2312,11 @@ private fun BrowserPage(
                         onComplete = { name -> config.onDownloadComplete(name) },
                         onDuplicate = { existing, suggested, mime, temp ->
                             config.onDuplicateBlob(existing, suggested, mime, temp)
+                        },
+                        onBlobDataConfirm = { base64Data, fileName, mimeType ->
+                            post {
+                                config.onBlobDataConfirm(base64Data, fileName, mimeType)
+                            }
                         },
                     ),
                     "LightningBlobBridge",
@@ -2737,6 +2764,7 @@ private fun BrowserPage(
                 config.onDownloadStart = onDownloadStart
                 config.onDownloadComplete = onDownloadComplete
                 config.onDuplicateBlob = onDuplicateBlob
+                config.onBlobDataConfirm = onBlobDataConfirm
                 config.onBlocked = onBlocked
                 config.onDnsResolved = onDnsResolved
                 config.onHttpError = onHttpError
@@ -3639,6 +3667,8 @@ private data class PendingDownload(
     val userAgent: String?,
     val contentDisposition: String?,
     val mimeType: String?,
+    val isBlobData: Boolean = false,
+    val blobFileName: String? = null,
 )
 
 private sealed class DuplicateDownloadPrompt(
