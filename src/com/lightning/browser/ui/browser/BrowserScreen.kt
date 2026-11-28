@@ -313,6 +313,9 @@ fun BrowserScreen(
     editStartedFromHome: Boolean = false,
     onClearEditFromHome: () -> Unit = {},
     onCancelFromHome: () -> Unit = {},
+    pendingNewTab: Boolean = false,
+    onClearPendingNewTab: () -> Unit = {},
+    onCancelPendingNewTab: () -> Unit = {},
     findSignal: Int = 0,
     onFindConsumed: () -> Unit = {},
     chromeVisible: Boolean = true,
@@ -609,11 +612,26 @@ fun BrowserScreen(
 
     fun cancelEdit() {
         keyboard?.hide()
-        if (editStartedFromHome) {
+        if (pendingNewTab) {
+            onCancelPendingNewTab()
+        } else if (editStartedFromHome) {
             onCancelFromHome()
         } else {
             editing = false
         }
+    }
+
+    fun navigateFromEdit(url: String, domain: String = hostOf(url)) {
+        if (pendingNewTab) {
+            onClearPendingNewTab()
+            onOpenInNewTab(url)
+        } else if (tabs.isNotEmpty()) {
+            onUpdateTab(activeIndex, tabs[activeIndex].copy(url = url, domain = domain))
+            onCheckDuplicateTab(url)
+        }
+        onClearEditFromHome()
+        editing = false
+        keyboard?.hide()
     }
 
     BackHandler(enabled = finding) { closeFind() }
@@ -671,23 +689,20 @@ fun BrowserScreen(
             onEditStart = {
                 if (!browserVisible) return@UrlRow
                 onClearEditFromHome()
+                onClearPendingNewTab()
                 editing = true
                 query = activeTab?.url.orEmpty()
             },
             onCancel = { cancelEdit() },
             onSubmit = {
                 val text = query.trim()
-                if (text.isNotEmpty() && tabs.isNotEmpty()) {
+                if (text.isNotEmpty() && (pendingNewTab || tabs.isNotEmpty())) {
                     val url = toUrl(text, searchEngine, customSearchEngines, activeCustomEngine)
-                    onUpdateTab(activeIndex, tabs[activeIndex].copy(url = url, domain = hostOf(url)))
                     val activeSearchUrl = activeCustomEngine?.searchUrl(text) ?: searchEngine.searchUrl(text)
                     if (url == activeSearchUrl || customSearchEngines.any { it.searchUrl(text) == url }) {
                         onSearchSubmitted(text)
                     }
-                    onCheckDuplicateTab(url)
-                    onClearEditFromHome()
-                    editing = false
-                    keyboard?.hide()
+                    navigateFromEdit(url)
                 }
             },
             onRefresh = { webViews[activeIndex]?.reload() },
@@ -865,7 +880,12 @@ fun BrowserScreen(
                     }
                 }
             }
-            if (isEditing && browserVisible) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isEditing && browserVisible,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { -it / 16 },
+                exit = fadeOut(tween(140)),
+                modifier = Modifier.zIndex(2f),
+            ) {
                 Suggestions(
                     query = query.trim(),
                     clipboardUrl = clipboardUrl,
@@ -885,6 +905,7 @@ fun BrowserScreen(
                     onOpenClipboardUrl = { url ->
                         onDismissClipSig(ClipboardUrlHelper.clipSignature(context))
                         onClearEditFromHome()
+                        onClearPendingNewTab()
                         editing = false
                         keyboard?.hide()
                         onOpenInNewTab(url)
@@ -897,43 +918,29 @@ fun BrowserScreen(
                         clipboardUrl = null
                     },
                     onSearch = { term ->
-                        if (tabs.isNotEmpty()) {
-                            val url = activeCustomEngine?.searchUrl(term) ?: searchEngine.searchUrl(term)
-                            onUpdateTab(activeIndex, tabs[activeIndex].copy(url = url, domain = hostOf(url)))
+                        val url = activeCustomEngine?.searchUrl(term) ?: searchEngine.searchUrl(term)
+                        if (pendingNewTab || tabs.isNotEmpty()) {
                             onSearchSubmitted(term)
-                            onCheckDuplicateTab(url)
                         }
-                        onClearEditFromHome()
-                        editing = false
-                        keyboard?.hide()
+                        navigateFromEdit(url)
                     },
                     onSearchWithUrl = { term, url ->
-                        if (tabs.isNotEmpty()) {
-                            onUpdateTab(activeIndex, tabs[activeIndex].copy(url = url, domain = hostOf(url)))
+                        if (pendingNewTab || tabs.isNotEmpty()) {
                             onSearchSubmitted(term)
-                            onCheckDuplicateTab(url)
                         }
-                        onClearEditFromHome()
-                        editing = false
-                        keyboard?.hide()
+                        navigateFromEdit(url)
                     },
                     onOpenSuggestion = { domain ->
-                        if (tabs.isNotEmpty()) {
-                            val url = "https://$domain"
-                            onUpdateTab(activeIndex, tabs[activeIndex].copy(url = url, domain = domain))
-                            onCheckDuplicateTab(url)
-                        }
-                        onClearEditFromHome()
-                        editing = false
-                        keyboard?.hide()
+                        navigateFromEdit("https://$domain", domain)
                     },
                     onSwitchTab = { tabIndex ->
                         onSwitchTab(tabIndex)
                         onClearEditFromHome()
+                        onClearPendingNewTab()
                         editing = false
                         keyboard?.hide()
                     },
-                    modifier = Modifier.zIndex(2f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             if (activeProgress < 100 && !isEditing) {

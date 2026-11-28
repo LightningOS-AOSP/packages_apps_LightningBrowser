@@ -27,6 +27,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -205,6 +207,7 @@ fun LightningBrowserRoot(
     }
     var addressFocusSignal by remember { mutableStateOf(0) }
     var editStartedFromHome by remember { mutableStateOf(false) }
+    var editStartedFromTabs by remember { mutableStateOf(false) }
     var clipboardPromptEnabled by remember { mutableStateOf(BrowserStore.loadClipboardPromptEnabled(context)) }
     var dismissedClipTimestamp by remember { mutableStateOf(BrowserStore.loadDismissedClipTimestamp(context)) }
     var clipboardHintPresent by remember { mutableStateOf(false) }
@@ -1249,6 +1252,12 @@ fun LightningBrowserRoot(
                             editStartedFromHome = false
                             screen = LightningScreen.HOME
                         },
+                        pendingNewTab = editStartedFromTabs,
+                        onClearPendingNewTab = { editStartedFromTabs = false },
+                        onCancelPendingNewTab = {
+                            editStartedFromTabs = false
+                            screen = LightningScreen.TABS
+                        },
                         findSignal = findInPageSignal,
                         onFindConsumed = { findInPageSignal = 0 },
                         chromeVisible = chromeVisible,
@@ -1366,8 +1375,8 @@ fun LightningBrowserRoot(
                 }
                 AnimatedVisibility(
                     visible = screen != LightningScreen.BROWSER,
-                    enter = EnterTransition.None,
-                    exit = fadeOut(tween(60)),
+                    enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.96f),
+                    exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.96f),
                 ) {
                     Box(
                         modifier = Modifier
@@ -1460,10 +1469,9 @@ fun LightningBrowserRoot(
                             activeIndex = 0
                         },
                         onNewTab = {
-                            val newTab = BrowserTab(title = "New tab", domain = "", private = incognito)
-                            freshTabIds.add(newTab.id)
-                            tabs.add(newTab)
-                            activeIndex = tabs.size - 1
+                            editStartedFromTabs = true
+                            addressFocusSignal++
+                            screen = LightningScreen.BROWSER
                         },
                         onOpenTab = {
                             activeIndex = it
