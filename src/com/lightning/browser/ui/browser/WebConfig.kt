@@ -17,6 +17,7 @@
 package com.lightning.browser.ui.browser
 
 import android.net.Uri
+import androidx.webkit.ScriptHandler
 import com.lightning.browser.ui.BrowserStore
 import com.lightning.browser.ui.tabs.BrowserTab
 import java.io.File
@@ -37,6 +38,7 @@ class WebConfig(
     var screenshotTrigger: BrowserStore.ScreenshotTrigger = BrowserStore.ScreenshotTrigger.THREE_FINGER_DOWN
     var onScrollingScreenshot: () -> Unit = {}
     var fullscreen: FullscreenVideo? = null
+    var youtubeAdScript: ScriptHandler? = null
     var onProgress: (Int) -> Unit = {}
     var onNavChange: (Boolean, Boolean) -> Unit = { _, _ -> }
     var onScrolled: (Int, Int) -> Unit = { _, _ -> }

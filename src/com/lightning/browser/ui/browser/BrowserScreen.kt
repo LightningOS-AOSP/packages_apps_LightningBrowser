@@ -2187,6 +2187,7 @@ private fun BrowserPage(
                     this.hdrEnabled = hdrPlaybackEnabled
                 }
                 config.fullscreen = fullscreen
+                config.youtubeAdScript = YoutubeAdBlock.syncScript(this, adBlocking, null)
                 addJavascriptInterface(
                     BlobDownloadBridge(
                         context = context,
@@ -2297,17 +2298,6 @@ private fun BrowserPage(
                         ) {
                             config.onBlocked()
                             return WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(ByteArray(0)))
-                        }
-                        if (config.adBlocking && request.isForMainFrame && request.method == "GET" &&
-                            YoutubeAdBlock.isYoutubeHost(host)
-                        ) {
-                            val page = YoutubeAdBlock.page(
-                                url.toString(),
-                                config.userAgent ?: view?.settings?.userAgentString,
-                                buildEffectHeaders(request),
-                                config.dnsEndpoint,
-                            )
-                            if (page != null) return page
                         }
                         val endpoint = config.dnsEndpoint ?: return null
                         if (url.scheme != "https") return null
@@ -2618,6 +2608,7 @@ private fun BrowserPage(
                 config.tab = tab
                 config.isActive = isActive
                 config.adBlocking = adBlocking
+                config.youtubeAdScript = YoutubeAdBlock.syncScript(wv, adBlocking, config.youtubeAdScript)
                 config.dnsEndpoint = dnsEndpoint
                 config.bypassTrusted = bypassTrusted
                 config.readingTimeEnabled = readingTimeEnabled

@@ -14,6 +14,8 @@ import java.net.Socket
 import java.net.URL
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import java.util.zip.InflaterInputStream
 import javax.net.ssl.HttpsURLConnection
@@ -218,6 +220,17 @@ object PinnedHttp {
         val body: ByteArray,
     )
 
+    internal fun setCookiesSync(url: String, cookies: List<String>) {
+        if (cookies.isEmpty()) return
+        val cookieManager = CookieManager.getInstance()
+        val latch = CountDownLatch(cookies.size)
+        cookies.forEach { cookie ->
+            cookieManager.setCookie(url, cookie) { latch.countDown() }
+        }
+        runCatching { latch.await(1_500L, TimeUnit.MILLISECONDS) }
+        cookieManager.flush()
+    }
+
     fun get(
         url: String,
         dnsEndpoint: String,
@@ -313,11 +326,7 @@ object PinnedHttp {
             val code = parts.getOrNull(1)?.toIntOrNull() ?: return null
             val cookies = mutableListOf<String>()
             val responseHeaders = readHeaders(input, cookies)
-            val cookieManager = CookieManager.getInstance()
-            if (cookies.isNotEmpty()) {
-                cookies.forEach { cookie -> cookieManager.setCookie(url, cookie) }
-                cookieManager.flush()
-            }
+            setCookiesSync(url, cookies)
             val rawBody = if (method.equals("HEAD", ignoreCase = true) || code == 204 || code == 304 || code in 300..399) {
                 ByteArray(0)
             } else {
