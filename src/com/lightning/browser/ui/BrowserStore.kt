@@ -63,6 +63,7 @@ object BrowserStore {
     private const val KEY_QUICK_ARC_ITEMS = "quick_arc_items"
     private const val KEY_BAR_SCROLL_BEHAVIOR = "bar_scroll_behavior"
     private const val KEY_FLOATING_TOOLBARS = "floating_toolbars"
+    private const val KEY_TOOLBAR_LAYOUT = "toolbar_layout"
     private const val KEY_SHOW_SEARCH_SUGGESTIONS = "show_search_suggestions"
     private const val KEY_SEARCH_SUGGESTIONS_BEFORE_HISTORY = "search_suggestions_before_history"
     private const val KEY_SEARCH_SUGGESTIONS_IN_PRIVATE = "search_suggestions_in_private"
@@ -1099,6 +1100,20 @@ object BrowserStore {
 
     fun saveFloatingToolbars(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_FLOATING_TOOLBARS, enabled).apply()
+    }
+
+    enum class ToolbarLayout {
+        TOP_AND_BOTTOM,
+        UNIFIED_BOTTOM,
+    }
+
+    fun loadToolbarLayout(context: Context): ToolbarLayout {
+        val raw = prefs(context).getString(KEY_TOOLBAR_LAYOUT, null)
+        return ToolbarLayout.entries.firstOrNull { it.name == raw } ?: ToolbarLayout.TOP_AND_BOTTOM
+    }
+
+    fun saveToolbarLayout(context: Context, layout: ToolbarLayout) {
+        prefs(context).edit().putString(KEY_TOOLBAR_LAYOUT, layout.name).apply()
     }
 
     data class SearchSuggestionSettings(

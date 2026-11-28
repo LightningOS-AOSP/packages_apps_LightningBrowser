@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -336,6 +337,12 @@ fun BrowserScreen(
     onChromeVisibleChange: (Boolean) -> Unit = {},
     barScrollBehavior: BrowserStore.BarScrollBehavior = BrowserStore.BarScrollBehavior.HIDE_BOTH,
     floatingToolbarsEnabled: Boolean = true,
+    toolbarLayout: BrowserStore.ToolbarLayout = BrowserStore.ToolbarLayout.TOP_AND_BOTTOM,
+    bottomBannerOffset: androidx.compose.ui.unit.Dp = 14.dp,
+    onProgressUpdate: (Int) -> Unit = {},
+    onReadingMinutesUpdate: (Int?) -> Unit = {},
+    onEditingChange: (Boolean) -> Unit = {},
+    onFaviconUpdate: (Bitmap?) -> Unit = {},
     onWebViewTouch: () -> Unit = {},
     onWebViewSwipe: () -> Unit = {},
     recentSearches: List<String> = emptyList(),
@@ -387,6 +394,7 @@ fun BrowserScreen(
     var findTotalMatches by remember(activeIndex) { mutableIntStateOf(0) }
     val progress = remember { mutableStateMapOf<Int, Int>() }
     val readingTimes = remember { mutableStateMapOf<String, ReadingTime?>() }
+    val favicons = remember { mutableStateMapOf<Int, Bitmap?>() }
     val scrollAccumulator = remember { intArrayOf(0) }
     val lastToggle = remember { longArrayOf(0L) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -607,7 +615,7 @@ fun BrowserScreen(
             finding = false
             webViews[activeIndex]?.clearMatches()
             editing = true
-            query = ""
+            query = if (editStartedFromHome || pendingNewTab) "" else activeTab?.url.orEmpty()
             onFocusConsumed()
         }
     }
@@ -670,12 +678,20 @@ fun BrowserScreen(
         BrowserStore.BarScrollBehavior.BOTTOM_ALWAYS -> chromeVisible
     }
 
-    val isFloatingTopBar = floatingToolbarsEnabled && !isEditing && !finding && !inPictureInPicture
+    val isUnifiedBottom = toolbarLayout == BrowserStore.ToolbarLayout.UNIFIED_BOTTOM
+    val isFloatingTopBar = !isUnifiedBottom && floatingToolbarsEnabled && !isEditing && !finding && !inPictureInPicture
+    val activeProgress = progress[activeIndex] ?: 100
+    val activeReadingMinutes = if (readingTimeEnabled) activeTab?.id?.let { readingTimes[it]?.minutes } else null
+    val activeFavicon = favicons[activeIndex]
+    LaunchedEffect(activeProgress) { onProgressUpdate(activeProgress) }
+    LaunchedEffect(activeReadingMinutes) { onReadingMinutesUpdate(activeReadingMinutes) }
+    LaunchedEffect(isEditing) { onEditingChange(isEditing) }
+    LaunchedEffect(activeFavicon) { onFaviconUpdate(activeFavicon) }
 
     Column(modifier.fillMaxSize()) {
         if (!isFloatingTopBar) {
         AnimatedVisibility(
-            visible = topBarVisible || isEditing || finding,
+            visible = finding || isEditing || (!isUnifiedBottom && topBarVisible),
             enter = expandVertically(tween(200)) + fadeIn(tween(200)),
             exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
         ) {
@@ -738,8 +754,7 @@ fun BrowserScreen(
         }
         }
         }
-        val activeProgress = progress[activeIndex] ?: 100
-        if (!isFloatingTopBar && activeProgress < 100) {
+        if (!isFloatingTopBar && !isUnifiedBottom && activeProgress < 100) {
             LinearProgressIndicator(
                 progress = { activeProgress / 100f },
                 color = LightningTheme.colors.primary,
@@ -893,6 +908,7 @@ fun BrowserScreen(
                             onOpenMedia = onOpenMedia,
                             onWebViewTouch = { if (isActive) onWebViewTouch() },
                             onWebViewSwipe = { if (isActive) onWebViewSwipe() },
+                            onFavicon = { bmp -> favicons[idx] = bmp },
                             inPictureInPicture = inPictureInPicture,
                             onHttpError = { failedUrl, statusCode ->
                                 if (waybackEnabled && isActive && statusCode in listOf(404, 410, 502, 504)) {
@@ -1034,7 +1050,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(3f)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomBannerOffset),
             ) {
                 duplicateTabWarning?.let { warning ->
                     DuplicateTabBanner(
@@ -1051,7 +1067,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(3f)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomBannerOffset),
             ) {
                 ClipboardUrlFloatingBanner(
                     onOpen = onOpenClipboardBanner,
@@ -1065,7 +1081,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(3f)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomBannerOffset),
             ) {
                 waybackSnapshot?.let { snapshot ->
                     WaybackPromptBanner(
@@ -1095,7 +1111,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(3f)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomBannerOffset),
             ) {
                 downloadPopup?.let { popup ->
                     DownloadStatusPopup(
@@ -1146,7 +1162,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(3f)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomBannerOffset),
             ) {
                 if (activeTab != null) {
                     TranslationBanner(
@@ -2143,6 +2159,7 @@ private fun BrowserPage(
     onOpenMedia: (String, String) -> Unit,
     onWebViewTouch: () -> Unit = {},
     onWebViewSwipe: () -> Unit = {},
+    onFavicon: (Bitmap?) -> Unit = {},
     inPictureInPicture: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -2201,6 +2218,7 @@ private fun BrowserPage(
                     this.onOpenMedia = onOpenMedia
                     this.onWebViewTouch = onWebViewTouch
                     this.onWebViewSwipe = onWebViewSwipe
+                    this.onFavicon = onFavicon
                     this.onVideoStateChanged = onVideoStateChanged
                 }
                 tag = config
@@ -2306,6 +2324,11 @@ private fun BrowserPage(
                     override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
                         result?.confirm(defaultValue ?: "")
                         return true
+                    }
+
+                    override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+                        super.onReceivedIcon(view, icon)
+                        config.onFavicon(icon)
                     }
 
                     override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -2480,6 +2503,7 @@ private fun BrowserPage(
 
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
+                        config.onFavicon(favicon)
                         TranslationManager.onPageStarted(config.tab.id)
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
                             val parsed = runCatching { Uri.parse(url) }.getOrNull()
@@ -2687,6 +2711,9 @@ private fun BrowserPage(
                 config.screenshotTrigger = screenshotTrigger
                 config.onScrollingScreenshot = onTriggerScrollingScreenshot
                 config.onOpenMedia = onOpenMedia
+                config.onWebViewTouch = onWebViewTouch
+                config.onWebViewSwipe = onWebViewSwipe
+                config.onFavicon = onFavicon
                 config.onVideoStateChanged = onVideoStateChanged
                 (wv as? ScrollingGestureWebView)?.updateSystemGestureExclusion()
                 if (desktopChanged) {

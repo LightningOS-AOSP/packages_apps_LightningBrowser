@@ -364,6 +364,11 @@ fun LightningBrowserRoot(
     val haptics = rememberLightningHaptics()
     var barScrollBehavior by remember { mutableStateOf(BrowserStore.loadBarScrollBehavior(context)) }
     var floatingToolbarsEnabled by remember { mutableStateOf(BrowserStore.loadFloatingToolbars(context)) }
+    var toolbarLayout by remember { mutableStateOf(BrowserStore.loadToolbarLayout(context)) }
+    var browserProgress by remember { mutableStateOf(100) }
+    var browserReadingMinutes by remember { mutableStateOf<Int?>(null) }
+    var browserEditing by remember { mutableStateOf(false) }
+    var browserFavicon by remember { mutableStateOf<Bitmap?>(null) }
     var scrollingScreenshotEnabled by remember { mutableStateOf(BrowserStore.loadScrollingScreenshotEnabled(context)) }
     var screenshotTrigger by remember { mutableStateOf(BrowserStore.loadScreenshotTrigger(context)) }
     var capturingScreenshot by remember { mutableStateOf(false) }
@@ -602,6 +607,9 @@ fun LightningBrowserRoot(
     }
     LaunchedEffect(floatingToolbarsEnabled) {
         if (!incognito) BrowserStore.saveFloatingToolbars(context, floatingToolbarsEnabled)
+    }
+    LaunchedEffect(toolbarLayout) {
+        if (!incognito) BrowserStore.saveToolbarLayout(context, toolbarLayout)
     }
     LaunchedEffect(scrollingScreenshotEnabled) {
         if (!incognito) BrowserStore.saveScrollingScreenshotEnabled(context, scrollingScreenshotEnabled)
@@ -1571,6 +1579,7 @@ fun LightningBrowserRoot(
                 .background(LightningTheme.colors.surface),
         ) {
             LaunchedEffect(screen, activeIndex) { chromeVisible = true }
+            val isUnifiedBottom = screen == LightningScreen.BROWSER && toolbarLayout == BrowserStore.ToolbarLayout.UNIFIED_BOTTOM
             val isBottomBarVisible = when (barScrollBehavior) {
                 BrowserStore.BarScrollBehavior.ALWAYS_VISIBLE,
                 BrowserStore.BarScrollBehavior.BOTTOM_ALWAYS -> true
@@ -1601,16 +1610,29 @@ fun LightningBrowserRoot(
         }
     }
 
-    val showBar = !inPictureInPicture && (
+    val showBar = !inPictureInPicture && !(screen == LightningScreen.BROWSER && browserEditing) && (
         screen == LightningScreen.HOME ||
             screen == LightningScreen.TABS ||
             screen == LightningScreen.PRIVATE_TABS ||
             (screen == LightningScreen.BROWSER && isBottomBarVisible)
         )
     val barPadding by animateDpAsState(
-        targetValue = if (showBar && !(screen == LightningScreen.BROWSER && floatingToolbarsEnabled)) BAR_BOTTOM_PADDING else 0.dp,
+        targetValue = if (showBar && !(screen == LightningScreen.BROWSER && floatingToolbarsEnabled)) {
+            if (isUnifiedBottom) 104.dp else BAR_BOTTOM_PADDING
+        } else {
+            0.dp
+        },
         animationSpec = tween(200),
         label = "barPadding",
+    )
+    val floatingBannerOffset by animateDpAsState(
+        targetValue = if (showBar && screen == LightningScreen.BROWSER && floatingToolbarsEnabled) {
+            if (isUnifiedBottom) 114.dp else 94.dp
+        } else {
+            14.dp
+        },
+        animationSpec = tween(200),
+        label = "floatingBannerOffset",
     )
     LaunchedEffect(Unit) {
         onRegisterPipCallbacks(
@@ -1679,6 +1701,12 @@ fun LightningBrowserRoot(
                         },
                         barScrollBehavior = barScrollBehavior,
                         floatingToolbarsEnabled = floatingToolbarsEnabled,
+                        toolbarLayout = toolbarLayout,
+                        bottomBannerOffset = floatingBannerOffset,
+                        onProgressUpdate = { browserProgress = it },
+                        onReadingMinutesUpdate = { browserReadingMinutes = it },
+                        onEditingChange = { browserEditing = it },
+                        onFaviconUpdate = { browserFavicon = it },
                         onWebViewTouch = { lastBarInteractionToken++ },
                         onWebViewSwipe = {
                             if (floatingToolbarsEnabled && !chromeVisible) {
@@ -1808,13 +1836,13 @@ fun LightningBrowserRoot(
                         },
                     )
                 }
-                if (screen == LightningScreen.BROWSER && hasActiveWebVideo && !inPictureInPicture && activeMediaRequest == null) {
+                if (screen == LightningScreen.BROWSER && !browserEditing && hasActiveWebVideo && !inPictureInPicture && activeMediaRequest == null) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 16.dp),
+                            .padding(end = 16.dp, bottom = floatingBannerOffset),
                     ) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -2243,10 +2271,12 @@ fun LightningBrowserRoot(
                         onOpenQuickArc = { navigateTo(LightningScreen.QUICK_ARC) },
                         barScrollBehavior = barScrollBehavior,
                         floatingToolbarsEnabled = floatingToolbarsEnabled,
+                        toolbarLayout = toolbarLayout,
                         scrollingScreenshotEnabled = scrollingScreenshotEnabled,
                         screenshotTrigger = screenshotTrigger,
                         onBarScrollBehaviorChange = { barScrollBehavior = it },
                         onFloatingToolbarsEnabledChange = { floatingToolbarsEnabled = it },
+                        onToolbarLayoutChange = { toolbarLayout = it },
                         onScrollingScreenshotEnabledChange = { scrollingScreenshotEnabled = it },
                         onScreenshotTriggerChange = { screenshotTrigger = it },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
@@ -2423,6 +2453,20 @@ fun LightningBrowserRoot(
                         bookmarks.any { it.domain == currentTab.domain }
                     LightningBottomBar(
                         floating = floatingToolbarsEnabled && screen == LightningScreen.BROWSER,
+                        unified = isUnifiedBottom,
+                        address = currentTab?.url?.ifEmpty { currentTab.domain }.orEmpty(),
+                        favicon = browserFavicon,
+                        readingMinutes = if (readingTimeEnabled) browserReadingMinutes else null,
+                        progress = browserProgress,
+                        onSearchClick = {
+                            lastBarInteractionToken++
+                            addressFocusSignal++
+                        },
+                        onRefresh = {
+                            lastBarInteractionToken++
+                            webViews[activeIndex]?.reload()
+                        },
+                        onSwipeDown = { chromeVisible = false },
                         onBack = {
                             lastBarInteractionToken++
                             webViews[activeIndex]?.goBack()
@@ -2489,7 +2533,14 @@ fun LightningBrowserRoot(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = if (showBar) 80.dp else 16.dp),
+                    .padding(
+                        horizontal = 16.dp,
+                        vertical = if (showBar) {
+                            if (isUnifiedBottom) 114.dp else 94.dp
+                        } else {
+                            16.dp
+                        },
+                    ),
             ) { data ->
                 Snackbar(
                     snackbarData = data,

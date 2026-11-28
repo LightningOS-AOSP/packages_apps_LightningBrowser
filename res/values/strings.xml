@@ -401,6 +401,12 @@
     <string name="toolbar_behavior_bottom_always_desc">Keep bottom bar visible while hiding top search bar on scroll</string>
     <string name="controls_floating_toolbars">Floating toolbar pills</string>
     <string name="controls_floating_toolbars_summary">Float the search bar and bottom bar as independent pills inside webpages with no background</string>
+    <string name="controls_toolbar_layout_title">Toolbar layout</string>
+    <string name="controls_toolbar_layout_summary">Choose between separate top and bottom bars or a compact unified bottom pill</string>
+    <string name="toolbar_layout_top_bottom">Top &amp; bottom bars</string>
+    <string name="toolbar_layout_top_bottom_desc">Keep the search bar at the top and navigation controls at the bottom</string>
+    <string name="toolbar_layout_unified_bottom">Unified bottom pill</string>
+    <string name="toolbar_layout_unified_bottom_desc">Combine the search bar and navigation icons into one compact bottom pill</string>
 
     <string name="controls_scrolling_screenshot">Full page scrolling screenshot</string>
     <string name="controls_scrolling_screenshot_summary">Capture the entire webpage from top to bottom</string>

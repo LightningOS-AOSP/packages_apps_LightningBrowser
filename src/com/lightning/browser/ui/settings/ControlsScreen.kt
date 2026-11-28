@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.lightning.browser.R
 import com.lightning.browser.ui.BrowserStore.BarScrollBehavior
 import com.lightning.browser.ui.BrowserStore.ScreenshotTrigger
+import com.lightning.browser.ui.BrowserStore.ToolbarLayout
 import com.lightning.browser.ui.components.GroupedColumn
 
 @Composable
@@ -24,12 +25,14 @@ fun ControlsScreen(
     quickArcSummary: String,
     barScrollBehavior: BarScrollBehavior,
     floatingToolbarsEnabled: Boolean,
+    toolbarLayout: ToolbarLayout,
     scrollingScreenshotEnabled: Boolean,
     screenshotTrigger: ScreenshotTrigger,
     onHapticsChange: (Boolean) -> Unit,
     onOpenQuickArc: () -> Unit,
     onBarScrollBehaviorChange: (BarScrollBehavior) -> Unit,
     onFloatingToolbarsEnabledChange: (Boolean) -> Unit,
+    onToolbarLayoutChange: (ToolbarLayout) -> Unit,
     onScrollingScreenshotEnabledChange: (Boolean) -> Unit,
     onScreenshotTriggerChange: (ScreenshotTrigger) -> Unit,
     onBack: () -> Unit,
@@ -109,6 +112,34 @@ fun ControlsScreen(
                 summary = stringResource(R.string.controls_floating_toolbars_summary),
                 checked = floatingToolbarsEnabled,
                 onCheckedChange = onFloatingToolbarsEnabledChange,
+                shape = shape,
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+        SettingsSectionHeader(
+            title = stringResource(R.string.controls_toolbar_layout_title),
+            subtitle = stringResource(R.string.controls_toolbar_layout_summary),
+        )
+        Spacer(Modifier.height(10.dp))
+        GroupedColumn(2) { i, shape ->
+            val (layout, titleRes, descRes) = when (i) {
+                0 -> Triple(
+                    ToolbarLayout.TOP_AND_BOTTOM,
+                    R.string.toolbar_layout_top_bottom,
+                    R.string.toolbar_layout_top_bottom_desc,
+                )
+                else -> Triple(
+                    ToolbarLayout.UNIFIED_BOTTOM,
+                    R.string.toolbar_layout_unified_bottom,
+                    R.string.toolbar_layout_unified_bottom_desc,
+                )
+            }
+            SettingsRadioRow(
+                title = stringResource(titleRes),
+                summary = stringResource(descRes),
+                selected = toolbarLayout == layout,
+                onClick = { onToolbarLayoutChange(layout) },
                 shape = shape,
             )
         }

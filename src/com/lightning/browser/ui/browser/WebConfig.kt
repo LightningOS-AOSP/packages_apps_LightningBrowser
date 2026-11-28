@@ -16,6 +16,7 @@
 
 package com.lightning.browser.ui.browser
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.webkit.ScriptHandler
 import com.lightning.browser.ui.BrowserStore
@@ -59,4 +60,5 @@ class WebConfig(
     var onVideoStateChanged: (playing: Boolean, width: Int, height: Int) -> Unit = { _, _, _ -> }
     var onWebViewTouch: () -> Unit = {}
     var onWebViewSwipe: () -> Unit = {}
+    var onFavicon: (Bitmap?) -> Unit = {}
 }
