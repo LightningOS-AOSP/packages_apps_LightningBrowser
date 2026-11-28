@@ -41,6 +41,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,12 +86,36 @@ fun AppMenuSheet(
     scrollingScreenshotVisible: Boolean = false,
     onScrollingScreenshot: () -> Unit = {},
 ) {
-    if (visible) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var renderSheet by remember { mutableStateOf(visible) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(visible) {
+        if (visible) {
+            renderSheet = true
+        } else if (renderSheet) {
+            runCatching { sheetState.hide() }
+            renderSheet = false
+        }
+    }
+
+    fun dismissSmoothly(afterHide: () -> Unit = {}) {
+        scope.launch {
+            runCatching { sheetState.hide() }
+            renderSheet = false
+            onHide()
+            afterHide()
+        }
+    }
+
+    if (renderSheet) {
         ModalBottomSheet(
-            onDismissRequest = onHide,
+            onDismissRequest = {
+                renderSheet = false
+                onHide()
+            },
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp),
+            shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
             containerColor = LightningTheme.colors.surfaceContainerLow,
         ) {
             val actions = buildList {
