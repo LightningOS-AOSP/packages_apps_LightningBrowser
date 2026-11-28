@@ -2432,8 +2432,11 @@ private fun BrowserPage(
                     }
 
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                        val target = request?.url ?: return false
-                        if (target.scheme.equals("mailto", ignoreCase = true)) {
+                        val rawTarget = request?.url ?: return false
+                        val sanitized = rawTarget.toString().trim { it.code <= 0x20 }.filterNot { it in "\t\n\r" }
+                        val target = Uri.parse(sanitized).normalizeScheme()
+                        val lowerScheme = target.scheme.orEmpty().lowercase()
+                        if (lowerScheme == "mailto") {
                             val pref = BrowserStore.loadContentPreferences(context)["mailto"]
                             if (pref?.action == BrowserStore.ContentAction.ALWAYS_ASK) {
                                 view?.post { config.onMailtoPrompt(target) }

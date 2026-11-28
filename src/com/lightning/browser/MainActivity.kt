@@ -203,7 +203,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val data = intent?.data ?: return
-        val scheme = data.scheme?.lowercase().orEmpty()
+        val sanitized = data.toString().trim { it.code <= 0x20 }.filterNot { it in "\t\n\r" }
+        val normalized = Uri.parse(sanitized).normalizeScheme()
+        val scheme = normalized.scheme?.lowercase().orEmpty()
         val mime = intent.type ?: runCatching { contentResolver.getType(data) }.getOrNull()
         val isPdf = mime.equals("application/pdf", ignoreCase = true) ||
             data.lastPathSegment?.endsWith(".pdf", ignoreCase = true) == true
@@ -216,7 +218,7 @@ class MainActivity : ComponentActivity() {
                 token = System.nanoTime(),
             )
         } else if (scheme == "http" || scheme == "https") {
-            incomingUrl.value = data.toString()
+            incomingUrl.value = sanitized
         }
     }
 
