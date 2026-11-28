@@ -615,7 +615,7 @@ fun BrowserScreen(
             finding = false
             webViews[activeIndex]?.clearMatches()
             editing = true
-            query = if (editStartedFromHome || pendingNewTab) "" else activeTab?.url.orEmpty()
+            query = if (editStartedFromHome || pendingNewTab) "" else activeTab?.url.orEmpty().take(MAX_EDIT_URI_LENGTH)
             onFocusConsumed()
         }
     }
@@ -734,7 +734,7 @@ fun BrowserScreen(
                 onClearEditFromHome()
                 onClearPendingNewTab()
                 editing = true
-                query = activeTab?.url.orEmpty()
+                query = activeTab?.url.orEmpty().take(MAX_EDIT_URI_LENGTH)
             },
             onCancel = { cancelEdit() },
             onSubmit = {
@@ -3667,6 +3667,8 @@ private fun findKeywordMatch(
     }
     return null
 }
+
+private const val MAX_EDIT_URI_LENGTH = 25_000
 
 private fun capFaviconBitmap(bmp: Bitmap): Bitmap {
     val maxDim = 128
