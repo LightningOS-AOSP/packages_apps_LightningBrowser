@@ -357,6 +357,7 @@ fun BrowserScreen(
     scrollingScreenshotEnabled: Boolean = true,
     screenshotTrigger: BrowserStore.ScreenshotTrigger = BrowserStore.ScreenshotTrigger.THREE_FINGER_DOWN,
     onTriggerScrollingScreenshot: () -> Unit = {},
+    onOpenMedia: (url: String, title: String) -> Unit = { _, _ -> },
     onDownloadSaved: (fileName: String, relativePath: String) -> Unit = { _, _ -> },
     onShowMessage: (String) -> Unit = {},
     onOpenPdf: (url: String, userAgent: String?, title: String) -> Unit = { _, _, _ -> },
@@ -871,6 +872,7 @@ fun BrowserScreen(
                             scrollingScreenshotEnabled = scrollingScreenshotEnabled,
                             screenshotTrigger = screenshotTrigger,
                             onTriggerScrollingScreenshot = onTriggerScrollingScreenshot,
+                            onOpenMedia = onOpenMedia,
                             onHttpError = { failedUrl, statusCode ->
                                 if (waybackEnabled && isActive && statusCode in listOf(404, 410, 502, 504)) {
                                     WaybackResolver.checkAvailability(failedUrl) { result ->
@@ -2072,6 +2074,7 @@ private fun BrowserPage(
     scrollingScreenshotEnabled: Boolean,
     screenshotTrigger: BrowserStore.ScreenshotTrigger,
     onTriggerScrollingScreenshot: () -> Unit,
+    onOpenMedia: (String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LightningTheme.colors
@@ -2100,6 +2103,7 @@ private fun BrowserPage(
                     this.scrollingScreenshotEnabled = scrollingScreenshotEnabled
                     this.screenshotTrigger = screenshotTrigger
                     this.onScrollingScreenshot = onTriggerScrollingScreenshot
+                    this.onOpenMedia = onOpenMedia
                 }
                 tag = config
                 updateSystemGestureExclusion()
@@ -2318,6 +2322,11 @@ private fun BrowserPage(
                             } else {
                                 AppHandlerResolver.launchMailto(context, target, pref?.packageName, pref?.className)
                             }
+                            return true
+                        }
+                        if (request.isForMainFrame && isDirectMediaUrl(target)) {
+                            val label = target.lastPathSegment?.substringAfterLast('/').orEmpty().ifBlank { target.host.orEmpty() }
+                            view?.post { config.onOpenMedia(target.toString(), label) }
                             return true
                         }
                         if (target.scheme.equals("intent", ignoreCase = true)) {
@@ -2578,6 +2587,7 @@ private fun BrowserPage(
                 config.scrollingScreenshotEnabled = scrollingScreenshotEnabled
                 config.screenshotTrigger = screenshotTrigger
                 config.onScrollingScreenshot = onTriggerScrollingScreenshot
+                config.onOpenMedia = onOpenMedia
                 (wv as? ScrollingGestureWebView)?.updateSystemGestureExclusion()
                 if (desktopChanged) {
                     applyDesktopMode(wv, config, tab.desktopMode)
@@ -2603,6 +2613,18 @@ private fun BrowserPage(
             view.invalidate()
         }
     }
+}
+
+private fun isDirectMediaUrl(uri: Uri): Boolean {
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme != "http" && scheme != "https" && scheme != "content" && scheme != "file") return false
+    val path = uri.path?.lowercase() ?: return false
+    return path.endsWith(".mp4") ||
+        path.endsWith(".m3u8") ||
+        path.endsWith(".mpd") ||
+        path.endsWith(".webm") ||
+        path.endsWith(".mkv") ||
+        path.endsWith(".mov")
 }
 
 private fun buildEffectHeaders(request: WebResourceRequest): Map<String, String> {

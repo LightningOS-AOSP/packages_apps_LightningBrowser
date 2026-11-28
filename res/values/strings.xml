@@ -413,6 +413,7 @@
     <string name="screenshot_trigger_tile">Three dot menu tile</string>
     <string name="screenshot_trigger_tile_desc">Show a Full screenshot tile in the webpage menu</string>
     <string name="menu_scrolling_screenshot">Full screenshot</string>
+    <string name="media3_close">Close player</string>
     <string name="screenshot_capturing">Capturing full page screenshot...</string>
     <string name="screenshot_saved">Saved scrolling screenshot: %1$s</string>
     <string name="screenshot_failed">Could not capture scrolling screenshot</string>

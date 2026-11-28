@@ -116,6 +116,8 @@ import com.lightning.browser.ui.browser.AppHandlerResolver
 import com.lightning.browser.ui.browser.BrowserDownloads
 import com.lightning.browser.ui.browser.BrowserScreen
 import com.lightning.browser.ui.browser.ClipboardUrlHelper
+import com.lightning.browser.ui.browser.Media3PlayerOverlay
+import com.lightning.browser.ui.browser.Media3Request
 import com.lightning.browser.ui.browser.ScrollingScreenshot
 import com.lightning.browser.ui.browser.PdfFilePrintAdapter
 import com.lightning.browser.ui.browser.PdfPrint
@@ -352,6 +354,7 @@ fun LightningBrowserRoot(
     var scrollingScreenshotEnabled by remember { mutableStateOf(BrowserStore.loadScrollingScreenshotEnabled(context)) }
     var screenshotTrigger by remember { mutableStateOf(BrowserStore.loadScreenshotTrigger(context)) }
     var capturingScreenshot by remember { mutableStateOf(false) }
+    var activeMediaRequest by remember { mutableStateOf<Media3Request?>(null) }
     var searchSuggestionSettings by remember { mutableStateOf(BrowserStore.loadSearchSuggestionSettings(context)) }
     var quickArcEnabled by remember { mutableStateOf(BrowserStore.loadQuickArcEnabled(context)) }
     var quickArcStyle by remember { mutableStateOf(BrowserStore.loadQuickArcStyle(context)) }
@@ -1703,6 +1706,7 @@ fun LightningBrowserRoot(
                         scrollingScreenshotEnabled = scrollingScreenshotEnabled,
                         screenshotTrigger = screenshotTrigger,
                         onTriggerScrollingScreenshot = { captureScrollingScreenshot() },
+                        onOpenMedia = { url, title -> activeMediaRequest = Media3Request(url, title) },
                         onDownloadSaved = { name, relPath ->
                             if (incognito && name.isNotBlank()) {
                                 privateDownloadedFiles.add(name)
@@ -2589,6 +2593,13 @@ fun LightningBrowserRoot(
                         showDefaultBrowserPrompt = false
                         openDefaultBrowserSettings(context, defaultBrowserLauncher)
                     },
+                )
+            }
+            activeMediaRequest?.let { req ->
+                BackHandler(enabled = true) { activeMediaRequest = null }
+                Media3PlayerOverlay(
+                    request = req,
+                    onDismiss = { activeMediaRequest = null },
                 )
             }
             if (locked) {

@@ -53,4 +53,5 @@ class WebConfig(
     var onHttpError: (url: String, statusCode: Int) -> Unit = { _, _ -> }
     var onPrintRequest: () -> Unit = {}
     var onMailtoPrompt: (Uri) -> Unit = {}
+    var onOpenMedia: (url: String, title: String) -> Unit = { _, _ -> }
 }
