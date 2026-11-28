@@ -42,10 +42,14 @@ fun PrivacyScreen(
     adBlocking: Boolean,
     blockedCount: Int,
     fingerprintLock: Boolean,
+    privateTabsEnabled: Boolean,
+    privateTabLockImmediate: Boolean,
     clipboardPromptEnabled: Boolean,
     historyAutoClean: HistoryAutoClean,
     onAdBlockingChange: (Boolean) -> Unit,
     onFingerprintChange: (Boolean) -> Unit,
+    onPrivateTabsEnabledChange: (Boolean) -> Unit,
+    onPrivateTabLockImmediateChange: (Boolean) -> Unit,
     onClipboardPromptChange: (Boolean) -> Unit,
     onHistoryAutoCleanChange: (HistoryAutoClean) -> Unit,
     onOpenDns: () -> Unit,
@@ -68,7 +72,7 @@ fun PrivacyScreen(
     ) {
         SettingsHeader(stringResource(R.string.privacy_title), onBack)
         Spacer(Modifier.height(16.dp))
-        GroupedColumn(4) { i, shape ->
+        GroupedColumn(if (privateTabsEnabled) 6 else 5) { i, shape ->
             when (i) {
                 0 -> SettingsSwitchRow(
                     title = stringResource(R.string.privacy_ad_blocking),
@@ -92,13 +96,33 @@ fun PrivacyScreen(
                     onCheckedChange = onFingerprintChange,
                     shape = shape,
                 )
-                else -> SettingsSwitchRow(
-                    title = stringResource(R.string.privacy_clipboard_prompt),
-                    summary = stringResource(R.string.privacy_clipboard_prompt_summary),
-                    checked = clipboardPromptEnabled,
-                    onCheckedChange = onClipboardPromptChange,
+                3 -> SettingsSwitchRow(
+                    title = stringResource(R.string.privacy_private_tabs),
+                    summary = stringResource(R.string.privacy_private_tabs_summary),
+                    checked = privateTabsEnabled,
+                    onCheckedChange = onPrivateTabsEnabledChange,
                     shape = shape,
                 )
+                else -> if (privateTabsEnabled && i == 4) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.privacy_private_lock_immediate),
+                        summary = stringResource(
+                            if (privateTabLockImmediate) R.string.privacy_private_lock_immediate_summary_on
+                            else R.string.privacy_private_lock_immediate_summary_off,
+                        ),
+                        checked = privateTabLockImmediate,
+                        onCheckedChange = onPrivateTabLockImmediateChange,
+                        shape = shape,
+                    )
+                } else {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.privacy_clipboard_prompt),
+                        summary = stringResource(R.string.privacy_clipboard_prompt_summary),
+                        checked = clipboardPromptEnabled,
+                        onCheckedChange = onClipboardPromptChange,
+                        shape = shape,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(24.dp))

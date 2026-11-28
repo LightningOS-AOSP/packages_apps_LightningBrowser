@@ -95,6 +95,7 @@ import com.lightning.browser.ui.theme.tone
 fun TabSwitcherScreen(
     tabs: SnapshotStateList<BrowserTab>,
     thumbnails: Map<String, Bitmap> = emptyMap(),
+    showPrivateOnly: Boolean? = null,
     onCloseTab: (Int) -> Unit = {},
     onCloseAll: () -> Unit = {},
     onPurge: () -> Unit = {},
@@ -136,8 +137,17 @@ fun TabSwitcherScreen(
     }
 
     val queryTrimmed = searchQuery.trim()
-    val filteredTabs = remember(tabs.toList(), queryTrimmed) {
+    val modeTabs = remember(tabs.toList(), showPrivateOnly) {
         tabs.mapIndexed { idx, tab -> idx to tab }.filter { (_, tab) ->
+            when (showPrivateOnly) {
+                null -> true
+                true -> tab.private
+                false -> !tab.private
+            }
+        }
+    }
+    val filteredTabs = remember(modeTabs, queryTrimmed) {
+        modeTabs.filter { (_, tab) ->
             queryTrimmed.isEmpty() ||
                 tab.title.contains(queryTrimmed, ignoreCase = true) ||
                 tab.domain.contains(queryTrimmed, ignoreCase = true) ||
@@ -153,25 +163,34 @@ fun TabSwitcherScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 8.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.tabs_title),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = colors.onSurface,
-                )
-                Spacer(Modifier.width(12.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = colors.primaryContainer,
-                    modifier = Modifier.weight(1f, fill = false),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
                 ) {
                     Text(
-                        text = tabs.size.toString(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        text = stringResource(if (showPrivateOnly == true) R.string.private_tabs_title else R.string.tabs_title),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    Spacer(Modifier.width(10.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.primaryContainer,
+                    ) {
+                        Text(
+                            text = modeTabs.size.toString(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onPrimaryContainer,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
                 IconButton(
                     onClick = onPurge,
                     modifier = Modifier.size(38.dp),
@@ -183,15 +202,16 @@ fun TabSwitcherScreen(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                Spacer(Modifier.width(4.dp))
                 TextButton(
                     onClick = { showCloseAllConfirm = true },
-                    enabled = tabs.isNotEmpty(),
+                    enabled = modeTabs.isNotEmpty(),
                 ) {
                     Text(
                         text = stringResource(R.string.tabs_close_all),
                         style = EyebrowTextStyle,
                         color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -216,7 +236,11 @@ fun TabSwitcherScreen(
                 if (isEmpty) {
                     EmptyTabs(
                         message = stringResource(
-                            if (tabs.isEmpty()) R.string.tabs_empty else R.string.tabs_search_empty,
+                            when {
+                                modeTabs.isNotEmpty() -> R.string.tabs_search_empty
+                                showPrivateOnly == true -> R.string.private_tabs_empty
+                                else -> R.string.tabs_empty
+                            },
                         ),
                     )
                 } else {

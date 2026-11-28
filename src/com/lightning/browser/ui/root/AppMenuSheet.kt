@@ -73,9 +73,11 @@ fun AppMenuSheet(
     copyUrlVisible: Boolean = false,
     savedPagesVisible: Boolean = false,
     recentlyClosedVisible: Boolean = false,
+    privateTabsVisible: Boolean = false,
+    onOpenPrivateTabs: () -> Unit = {},
 ) {
     if (visible) {
-        val sheetState = rememberModalBottomSheetState()
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = onHide,
             sheetState = sheetState,
@@ -150,6 +152,14 @@ fun AppMenuSheet(
                     )
                 }
                 if (savedPagesVisible) {
+                    if (privateTabsVisible) {
+                        add(
+                            MenuAction(Icons.Filled.VisibilityOff, stringResource(R.string.private_tabs_title)) {
+                                onHide()
+                                onOpenPrivateTabs()
+                            },
+                        )
+                    }
                     add(
                         MenuAction(Icons.Filled.OfflinePin, stringResource(R.string.saved_pages_title)) {
                             onOpen(LightningScreen.SAVED_PAGES)

@@ -155,6 +155,16 @@
     <string name="privacy_dns">Private DNS</string>
     <string name="privacy_fingerprint">Fingerprint protection</string>
     <string name="privacy_fingerprint_summary">Require biometrics to open the browser</string>
+    <string name="privacy_private_tabs">Private tabs</string>
+    <string name="privacy_private_tabs_summary">Enable private tabs protected by fingerprint or PIN</string>
+    <string name="privacy_private_lock_immediate">Lock immediately on exit</string>
+    <string name="privacy_private_lock_immediate_summary_on">Lock private tabs immediately after leaving them</string>
+    <string name="privacy_private_lock_immediate_summary_off">Keep private tabs unlocked for the whole session</string>
+    <string name="private_lock_title">Private tabs locked</string>
+    <string name="private_lock_subtitle">Unlock with fingerprint or PIN to view your private tabs</string>
+    <string name="private_lock_error">Authentication failed. Try again.</string>
+    <string name="private_tabs_title">Private tabs</string>
+    <string name="private_tabs_empty">No private tabs open</string>
     <string name="privacy_site_permissions">Site permissions</string>
     <string name="privacy_site_permissions_summary">Saved sign-ins and app permissions</string>
     <string name="privacy_clear_data">Clear browsing data</string>

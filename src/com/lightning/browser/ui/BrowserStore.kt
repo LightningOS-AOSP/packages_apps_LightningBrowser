@@ -43,6 +43,8 @@ object BrowserStore {
     private const val KEY_DNS_BYPASS = "dns_bypass"
     private const val KEY_AD_BLOCKING = "ad_blocking"
     private const val KEY_FINGERPRINT = "fingerprint_lock"
+    private const val KEY_PRIVATE_TABS_ENABLED = "private_tabs_enabled"
+    private const val KEY_PRIVATE_TAB_LOCK_IMMEDIATE = "private_tab_lock_immediate"
     private const val KEY_TABS = "open_tabs"
     private const val KEY_ACTIVE_TAB = "active_tab_index"
     private const val KEY_STARTUP = "startup_behavior"
@@ -326,6 +328,20 @@ object BrowserStore {
 
     fun saveFingerprintLock(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_FINGERPRINT, value).apply()
+    }
+
+    fun loadPrivateTabsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PRIVATE_TABS_ENABLED, true)
+
+    fun savePrivateTabsEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PRIVATE_TABS_ENABLED, value).apply()
+    }
+
+    fun loadPrivateTabLockImmediate(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PRIVATE_TAB_LOCK_IMMEDIATE, true)
+
+    fun savePrivateTabLockImmediate(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PRIVATE_TAB_LOCK_IMMEDIATE, value).apply()
     }
 
     fun loadHapticFeedback(context: Context): Boolean =
