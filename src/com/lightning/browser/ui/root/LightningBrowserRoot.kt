@@ -429,6 +429,7 @@ fun LightningBrowserRoot(
             }
         }
     }
+    val lastThumbnailState = remember { mutableMapOf<String, Pair<String, Int>>() }
     var chromeVisible by remember { mutableStateOf(true) }
     val bookmarks = remember {
         mutableStateListOf<Bookmark>().apply { addAll(BrowserStore.loadBookmarks(context)) }
@@ -707,6 +708,8 @@ fun LightningBrowserRoot(
         val w = wv.width
         val h = wv.height
         if (w <= 0 || h <= 0) return
+        val stateKey = tab.url to wv.scrollY
+        if (tabThumbnails.containsKey(tab.id) && lastThumbnailState[tab.id] == stateKey) return
         runCatching {
             val scale = (480f / w).coerceAtMost(0.5f)
             val bmpW = (w * scale).toInt().coerceAtLeast(1)
@@ -716,6 +719,7 @@ fun LightningBrowserRoot(
             canvas.scale(scale, scale)
             wv.draw(canvas)
             tabThumbnails[tab.id] = bmp
+            lastThumbnailState[tab.id] = stateKey
             if (!incognito && !tab.private) {
                 BrowserStore.saveTabThumbnail(context, tab.id, bmp)
             }
