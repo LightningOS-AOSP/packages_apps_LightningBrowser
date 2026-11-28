@@ -3704,17 +3704,35 @@ private fun toUrl(
     customEngines: List<CustomSearchEngine> = emptyList(),
     activeCustomEngine: CustomSearchEngine? = null,
 ): String {
-    val trimmed = text.trim()
+    val trimmed = text.trim { it.code <= 0x20 }.filterNot { it in "\t\n\r" }
     val keywordMatch = findKeywordMatch(trimmed, customEngines)
     if (keywordMatch != null) {
         val (matchedEngine, query) = keywordMatch
         return matchedEngine.searchUrl(query)
     }
-    val hasScheme = trimmed.startsWith("http://") || trimmed.startsWith("https://")
-    val looksLikeUrl = trimmed.contains(".") && !trimmed.contains(" ") && !hasScheme
+    val authLen = authorityLength(trimmed)
+    val authority = trimmed.substring(0, authLen)
+    val noSpaceInAuthority = ' ' !in authority
+    val schemeEnd = authority.indexOf("://")
+    val hasHttpScheme = schemeEnd >= 0 && (
+        authority.substring(0, schemeEnd).equals("http", ignoreCase = true) ||
+            authority.substring(0, schemeEnd).equals("https", ignoreCase = true)
+        )
+    val looksLikeUrl = if (' ' !in trimmed) {
+        trimmed.contains(".") && !hasHttpScheme
+    } else {
+        noSpaceInAuthority && !hasHttpScheme && (
+            authority.startsWith('[') ||
+                HOST_PORT_REGEX.containsMatchIn(trimmed) ||
+                (':' !in authority && (IPV4_LIKE_REGEX.matches(authority) || hasQueryOrFragmentAfterSlash(trimmed)))
+            )
+    }
     return when {
-        hasScheme -> trimmed
-        looksLikeUrl -> "https://$trimmed"
+        hasHttpScheme && noSpaceInAuthority -> {
+            val normalizedScheme = authority.substring(0, schemeEnd).lowercase() + trimmed.substring(schemeEnd)
+            encodeSpacesAfterAuthority(normalizedScheme)
+        }
+        looksLikeUrl -> encodeSpacesAfterAuthority("https://$trimmed")
         activeCustomEngine != null -> activeCustomEngine.searchUrl(trimmed)
         else -> engine.searchUrl(trimmed)
     }
