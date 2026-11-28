@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.hardware.biometrics.BiometricManager
@@ -67,6 +68,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -119,6 +122,7 @@ import com.lightning.browser.ui.browser.ClipboardUrlHelper
 import com.lightning.browser.ui.browser.Media3PlayerOverlay
 import com.lightning.browser.ui.browser.Media3Request
 import com.lightning.browser.ui.browser.ScrollingScreenshot
+import com.lightning.browser.ui.browser.VideoPipHelper
 import com.lightning.browser.ui.browser.PdfFilePrintAdapter
 import com.lightning.browser.ui.browser.PdfPrint
 import com.lightning.browser.ui.browser.PdfViewerScreen
@@ -183,6 +187,14 @@ fun LightningBrowserRoot(
     incognito: Boolean = false,
     initialUrl: String? = null,
     initialPdf: IncomingPdfRequest? = null,
+    inPictureInPicture: Boolean = false,
+    onVideoStateChanged: (playing: Boolean, width: Int, height: Int) -> Unit = { _, _, _ -> },
+    onRegisterPipCallbacks: (
+        onPrepare: () -> Unit,
+        onRestore: () -> Unit,
+        onTogglePlay: () -> Unit,
+        onResumeInPip: () -> Unit,
+    ) -> Unit = { _, _, _, _ -> },
 ) {
     val context = LocalContext.current
 
@@ -355,6 +367,7 @@ fun LightningBrowserRoot(
     var screenshotTrigger by remember { mutableStateOf(BrowserStore.loadScreenshotTrigger(context)) }
     var capturingScreenshot by remember { mutableStateOf(false) }
     var activeMediaRequest by remember { mutableStateOf<Media3Request?>(null) }
+    var hasActiveWebVideo by remember { mutableStateOf(false) }
     var searchSuggestionSettings by remember { mutableStateOf(BrowserStore.loadSearchSuggestionSettings(context)) }
     var quickArcEnabled by remember { mutableStateOf(BrowserStore.loadQuickArcEnabled(context)) }
     var quickArcStyle by remember { mutableStateOf(BrowserStore.loadQuickArcStyle(context)) }
@@ -365,6 +378,7 @@ fun LightningBrowserRoot(
     var waybackEnabled by remember { mutableStateOf(BrowserStore.loadWaybackEnabled(context)) }
     var duplicateTabWarningEnabled by remember { mutableStateOf(BrowserStore.loadDuplicateTabWarningEnabled(context)) }
     var recentlyClosedEnabled by remember { mutableStateOf(BrowserStore.loadRecentlyClosedEnabled(context)) }
+    var hdrPlaybackEnabled by remember { mutableStateOf(BrowserStore.loadHdrPlaybackEnabled(context)) }
     var autoCloseInactiveEnabled by remember { mutableStateOf(BrowserStore.loadAutoCloseInactiveEnabled(context)) }
     var autoCloseInactiveDays by remember { mutableStateOf(BrowserStore.loadAutoCloseInactiveDays(context)) }
     var downloadFolder by remember { mutableStateOf(BrowserStore.loadDownloadFolder(context)) }
@@ -621,6 +635,18 @@ fun LightningBrowserRoot(
     }
     LaunchedEffect(waybackEnabled) {
         if (!incognito) BrowserStore.saveWaybackEnabled(context, waybackEnabled)
+    }
+    LaunchedEffect(hdrPlaybackEnabled) {
+        if (!incognito) BrowserStore.saveHdrPlaybackEnabled(context, hdrPlaybackEnabled)
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        window.colorMode = if (hdrPlaybackEnabled) {
+            android.content.pm.ActivityInfo.COLOR_MODE_HDR
+        } else {
+            android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            window.desiredHdrHeadroom = if (hdrPlaybackEnabled) 0f else 1.0f
+        }
     }
     LaunchedEffect(duplicateTabWarningEnabled) {
         if (!incognito) BrowserStore.saveDuplicateTabWarningEnabled(context, duplicateTabWarningEnabled)
@@ -1560,22 +1586,41 @@ fun LightningBrowserRoot(
                 BrowserStore.BarScrollBehavior.HIDE_BOTH,
                 BrowserStore.BarScrollBehavior.TOP_ALWAYS -> chromeVisible
             }
-            val showBar = screen == LightningScreen.HOME ||
-                screen == LightningScreen.TABS ||
-                screen == LightningScreen.PRIVATE_TABS ||
-                (screen == LightningScreen.BROWSER && isBottomBarVisible)
-            val barPadding by animateDpAsState(
-                targetValue = if (showBar) BAR_BOTTOM_PADDING else 0.dp,
-                animationSpec = tween(200),
-                label = "barPadding",
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(bottom = barPadding),
-            ) {
+    val showBar = !inPictureInPicture && (
+        screen == LightningScreen.HOME ||
+            screen == LightningScreen.TABS ||
+            screen == LightningScreen.PRIVATE_TABS ||
+            (screen == LightningScreen.BROWSER && isBottomBarVisible)
+        )
+    val barPadding by animateDpAsState(
+        targetValue = if (showBar) BAR_BOTTOM_PADDING else 0.dp,
+        animationSpec = tween(200),
+        label = "barPadding",
+    )
+    LaunchedEffect(Unit) {
+        onRegisterPipCallbacks(
+            {
+                if (activeMediaRequest == null) {
+                    VideoPipHelper.play(webViews[activeIndex])
+                }
+            },
+            {},
+            {
+                VideoPipHelper.togglePlayPause(webViews[activeIndex])
+            },
+            {
+                if (activeMediaRequest == null) {
+                    VideoPipHelper.play(webViews[activeIndex])
+                }
+            },
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (inPictureInPicture) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+            .padding(bottom = barPadding),
+    ) {
                 val keepBrowserMounted = screen == LightningScreen.BROWSER || browserEverOpened
                 if (keepBrowserMounted) {
                     BrowserScreen(
@@ -1703,6 +1748,12 @@ fun LightningBrowserRoot(
                         readingTimeEnabled = readingTimeEnabled,
                         clipboardPromptEnabled = clipboardPromptEnabled,
                         waybackEnabled = waybackEnabled,
+                        hdrPlaybackEnabled = hdrPlaybackEnabled,
+                        inPictureInPicture = inPictureInPicture,
+                        onVideoStateChanged = { playing, w, h ->
+                            hasActiveWebVideo = playing
+                            onVideoStateChanged(playing, w, h)
+                        },
                         scrollingScreenshotEnabled = scrollingScreenshotEnabled,
                         screenshotTrigger = screenshotTrigger,
                         onTriggerScrollingScreenshot = { captureScrollingScreenshot() },
@@ -1731,6 +1782,39 @@ fun LightningBrowserRoot(
                             screen = LightningScreen.HOME
                         },
                     )
+                }
+                if (screen == LightningScreen.BROWSER && hasActiveWebVideo && !inPictureInPicture && activeMediaRequest == null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 16.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.Black.copy(alpha = 0.65f),
+                            onClick = { (context as? com.lightning.browser.MainActivity)?.requestPictureInPicture() },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PictureInPictureAlt,
+                                    contentDescription = stringResource(R.string.media_pip),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "PiP",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
                 }
                 AnimatedVisibility(
                     visible = screen != LightningScreen.BROWSER,
@@ -2155,11 +2239,13 @@ fun LightningBrowserRoot(
                         duplicateTabWarningEnabled = duplicateTabWarningEnabled,
                         recentlyClosedEnabled = recentlyClosedEnabled,
                         waybackEnabled = waybackEnabled,
+                        hdrPlaybackEnabled = hdrPlaybackEnabled,
                         autoCloseInactiveEnabled = autoCloseInactiveEnabled,
                         autoCloseInactiveDays = autoCloseInactiveDays,
                         onDuplicateTabWarningChange = { duplicateTabWarningEnabled = it },
                         onRecentlyClosedChange = { recentlyClosedEnabled = it },
                         onWaybackChange = { waybackEnabled = it },
+                        onHdrPlaybackChange = { hdrPlaybackEnabled = it },
                         onAutoCloseInactiveChange = { autoCloseInactiveEnabled = it },
                         onAutoCloseInactiveDaysChange = { autoCloseInactiveDays = it },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
@@ -2599,6 +2685,11 @@ fun LightningBrowserRoot(
                 BackHandler(enabled = true) { activeMediaRequest = null }
                 Media3PlayerOverlay(
                     request = req,
+                    hdrEnabled = hdrPlaybackEnabled,
+                    inPictureInPicture = inPictureInPicture,
+                    onHdrToggle = { hdrPlaybackEnabled = it },
+                    onEnterPip = { (context as? com.lightning.browser.MainActivity)?.requestPictureInPicture() },
+                    onPlaybackStateChange = onVideoStateChanged,
                     onDismiss = { activeMediaRequest = null },
                 )
             }

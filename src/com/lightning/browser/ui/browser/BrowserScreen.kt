@@ -104,6 +104,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -112,6 +113,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -119,6 +122,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -354,6 +359,9 @@ fun BrowserScreen(
     readingTimeEnabled: Boolean = false,
     clipboardPromptEnabled: Boolean = true,
     waybackEnabled: Boolean = true,
+    hdrPlaybackEnabled: Boolean = true,
+    inPictureInPicture: Boolean = false,
+    onVideoStateChanged: (playing: Boolean, width: Int, height: Int) -> Unit = { _, _, _ -> },
     scrollingScreenshotEnabled: Boolean = true,
     screenshotTrigger: BrowserStore.ScreenshotTrigger = BrowserStore.ScreenshotTrigger.THREE_FINGER_DOWN,
     onTriggerScrollingScreenshot: () -> Unit = {},
@@ -690,7 +698,7 @@ fun BrowserScreen(
                 onNext = { webViews[activeIndex]?.findNext(true) },
                 onClose = { closeFind() },
             )
-        } else {
+        } else if (!inPictureInPicture) {
         UrlRow(
             address = displayAddress(activeTab?.url.orEmpty(), activeTab?.domain.orEmpty()),
             query = query,
@@ -869,10 +877,13 @@ fun BrowserScreen(
                             onDnsResolved = onDnsResolved,
                             onPrintRequest = onPrintRequest,
                             onMailtoPrompt = { uri -> mailtoPromptUri = uri },
+                            hdrPlaybackEnabled = hdrPlaybackEnabled,
+                            onVideoStateChanged = onVideoStateChanged,
                             scrollingScreenshotEnabled = scrollingScreenshotEnabled,
                             screenshotTrigger = screenshotTrigger,
                             onTriggerScrollingScreenshot = onTriggerScrollingScreenshot,
                             onOpenMedia = onOpenMedia,
+                            inPictureInPicture = inPictureInPicture,
                             onHttpError = { failedUrl, statusCode ->
                                 if (waybackEnabled && isActive && statusCode in listOf(404, 410, 502, 504)) {
                                     WaybackResolver.checkAvailability(failedUrl) { result ->
@@ -2071,14 +2082,43 @@ private fun BrowserPage(
     onHttpError: (String, Int) -> Unit,
     onPrintRequest: () -> Unit,
     onMailtoPrompt: (Uri) -> Unit,
+    hdrPlaybackEnabled: Boolean,
+    onVideoStateChanged: (Boolean, Int, Int) -> Unit,
     scrollingScreenshotEnabled: Boolean,
     screenshotTrigger: BrowserStore.ScreenshotTrigger,
     onTriggerScrollingScreenshot: () -> Unit,
     onOpenMedia: (String, String) -> Unit,
+    inPictureInPicture: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = LightningTheme.colors
     val isDark = LightningTheme.isDark
+    var normalSize by remember { mutableStateOf(IntSize.Zero) }
+    var pipBoxSize by remember { mutableStateOf(IntSize.Zero) }
+    var videoRect by remember { mutableStateOf<VideoViewportRect?>(null) }
+
+    LaunchedEffect(inPictureInPicture, isActive) {
+        if (inPictureInPicture && isActive) {
+            VideoPipHelper.captureVideoRect(webViews[index]) { rect ->
+                videoRect = rect
+            }
+        } else if (!inPictureInPicture) {
+            videoRect = null
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .then(if (inPictureInPicture) Modifier.background(Color.Black) else Modifier)
+            .onSizeChanged { size ->
+                if (inPictureInPicture) {
+                    pipBoxSize = size
+                } else if (size.width > 0 && size.height > 0) {
+                    normalSize = size
+                }
+            },
+    ) {
     AndroidView(
         factory = { context ->
             val overrideConfig = android.content.res.Configuration(context.resources.configuration).apply {
@@ -2104,12 +2144,20 @@ private fun BrowserPage(
                     this.screenshotTrigger = screenshotTrigger
                     this.onScrollingScreenshot = onTriggerScrollingScreenshot
                     this.onOpenMedia = onOpenMedia
+                    this.onVideoStateChanged = onVideoStateChanged
                 }
                 tag = config
                 updateSystemGestureExclusion()
+                addJavascriptInterface(
+                    VideoBridge { playing, w, h ->
+                        post { (tag as? WebConfig)?.onVideoStateChanged?.invoke(playing, w, h) }
+                    },
+                    "LightningVideoBridge",
+                )
                 setOnTouchListener { _, _ -> !config.isActive }
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
                 settings.allowContentAccess = true
                 settings.allowFileAccess = false
                 settings.setSupportZoom(true)
@@ -2135,7 +2183,9 @@ private fun BrowserPage(
                 }
                 config.defaultUserAgent = settings.userAgentString
                 applyDesktopMode(this, config, tab.desktopMode)
-                val fullscreen = FullscreenVideo(context)
+                val fullscreen = FullscreenVideo(context).apply {
+                    this.hdrEnabled = hdrPlaybackEnabled
+                }
                 config.fullscreen = fullscreen
                 addJavascriptInterface(
                     BlobDownloadBridge(
@@ -2412,6 +2462,7 @@ private fun BrowserPage(
                         } else {
                             view?.evaluateJavascript(ENABLE_ZOOM_SCRIPT, null)
                         }
+                        view?.evaluateJavascript(VideoPipHelper.JS_VIDEO_OBSERVER, null)
                         view?.evaluateJavascript(IMAGE_FIT_SCRIPT, null)
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
                             view?.evaluateJavascript("document && document.contentType ? document.contentType : ''") { raw ->
@@ -2443,6 +2494,7 @@ private fun BrowserPage(
                         } else {
                             view?.evaluateJavascript(ENABLE_ZOOM_SCRIPT, null)
                         }
+                        view?.evaluateJavascript(VideoPipHelper.JS_VIDEO_OBSERVER, null)
                         view?.post { config.onNavChange(view.canGoBack(), view.canGoForward()) }
                         view?.invalidate()
                     }
@@ -2483,6 +2535,7 @@ private fun BrowserPage(
                         } else {
                             view?.evaluateJavascript(ENABLE_ZOOM_SCRIPT, null)
                         }
+                        view?.evaluateJavascript(VideoPipHelper.JS_VIDEO_OBSERVER, null)
                         view?.evaluateJavascript(IMAGE_FIT_SCRIPT, null)
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
                             view?.evaluateJavascript("document && document.contentType ? document.contentType : ''") { raw ->
@@ -2588,6 +2641,8 @@ private fun BrowserPage(
                 config.screenshotTrigger = screenshotTrigger
                 config.onScrollingScreenshot = onTriggerScrollingScreenshot
                 config.onOpenMedia = onOpenMedia
+                config.onVideoStateChanged = onVideoStateChanged
+                config.fullscreen?.hdrEnabled = hdrPlaybackEnabled
                 (wv as? ScrollingGestureWebView)?.updateSystemGestureExclusion()
                 if (desktopChanged) {
                     applyDesktopMode(wv, config, tab.desktopMode)
@@ -2596,9 +2651,52 @@ private fun BrowserPage(
                     }
                 }
             }
+            val rect = videoRect
+            if (inPictureInPicture && isActive && rect != null &&
+                pipBoxSize.width > 0 && pipBoxSize.height > 0 &&
+                normalSize.width > 0 && normalSize.height > 0
+            ) {
+                val pipW = pipBoxSize.width.toFloat()
+                val pipH = pipBoxSize.height.toFloat()
+                val vw = rect.widthFrac * normalSize.width
+                val vh = rect.heightFrac * normalSize.height
+                val vx = rect.leftFrac * normalSize.width
+                val vy = rect.topFrac * normalSize.height
+                if (vw > 0f && vh > 0f) {
+                    val scale = minOf(pipW / vw, pipH / vh)
+                    val offsetX = (pipW - vw * scale) / 2f
+                    val offsetY = (pipH - vh * scale) / 2f
+                    wv.pivotX = 0f
+                    wv.pivotY = 0f
+                    wv.scaleX = scale
+                    wv.scaleY = scale
+                    wv.translationX = offsetX - vx * scale
+                    wv.translationY = offsetY - vy * scale
+                }
+            } else {
+                wv.scaleX = 1f
+                wv.scaleY = 1f
+                wv.translationX = 0f
+                wv.translationY = 0f
+            }
         },
-        modifier = modifier,
+        modifier = Modifier.layout { measurable, constraints ->
+            if (inPictureInPicture && normalSize.width > 0 && normalSize.height > 0) {
+                val placeable = measurable.measure(
+                    Constraints.fixed(normalSize.width, normalSize.height),
+                )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place(0, 0)
+                }
+            } else {
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) {
+                    placeable.place(0, 0)
+                }
+            }
+        },
     )
+    }
     LaunchedEffect(index, tab.id, isActive, webViews[index]) {
         webViews[index]?.let { wv ->
             onNavChange(wv.canGoBack(), wv.canGoForward())

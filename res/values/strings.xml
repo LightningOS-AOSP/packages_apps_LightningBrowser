@@ -414,6 +414,8 @@
     <string name="screenshot_trigger_tile_desc">Show a Full screenshot tile in the webpage menu</string>
     <string name="menu_scrolling_screenshot">Full screenshot</string>
     <string name="media3_close">Close player</string>
+    <string name="media_pip">Picture in Picture</string>
+    <string name="media_hdr">HDR</string>
     <string name="screenshot_capturing">Capturing full page screenshot...</string>
     <string name="screenshot_saved">Saved scrolling screenshot: %1$s</string>
     <string name="screenshot_failed">Could not capture scrolling screenshot</string>
@@ -436,6 +438,8 @@
     <string name="browsing_auto_close_dialog_subtitle">Tabs not viewed for this many days will be closed automatically.</string>
     <string name="browsing_auto_close_dialog_hint">Enter days (1 to 365)</string>
     <string name="browsing_auto_close_days_unit">days</string>
+    <string name="browsing_hdr_playback">HDR video playback</string>
+    <string name="browsing_hdr_playback_summary">Enable high dynamic range color and brightness for supported videos</string>
 
     <string name="privacy_clipboard_prompt">Clipboard link prompt</string>
     <string name="privacy_clipboard_prompt_summary">Offer to open or paste links copied to your clipboard</string>

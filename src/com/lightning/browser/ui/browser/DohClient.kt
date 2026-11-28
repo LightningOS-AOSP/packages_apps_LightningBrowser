@@ -314,7 +314,10 @@ object PinnedHttp {
             val cookies = mutableListOf<String>()
             val responseHeaders = readHeaders(input, cookies)
             val cookieManager = CookieManager.getInstance()
-            cookies.forEach { cookie -> cookieManager.setCookie(url, cookie) }
+            if (cookies.isNotEmpty()) {
+                cookies.forEach { cookie -> cookieManager.setCookie(url, cookie) }
+                cookieManager.flush()
+            }
             val rawBody = if (method.equals("HEAD", ignoreCase = true) || code == 204 || code == 304 || code in 300..399) {
                 ByteArray(0)
             } else {

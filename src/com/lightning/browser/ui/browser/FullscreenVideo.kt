@@ -21,6 +21,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -28,9 +30,13 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.webkit.WebChromeClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.lightning.browser.MainActivity
+import com.lightning.browser.R
 
 class FullscreenVideo(private val context: Context) {
 
@@ -41,6 +47,7 @@ class FullscreenVideo(private val context: Context) {
     private var callback: WebChromeClient.CustomViewCallback? = null
     private var container: FrameLayout? = null
     private var previousOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    var hdrEnabled: Boolean = true
 
     fun show(view: View, viewCallback: WebChromeClient.CustomViewCallback) {
         val activity = findActivity()
@@ -52,6 +59,32 @@ class FullscreenVideo(private val context: Context) {
         callback = viewCallback
         previousOrientation = activity.requestedOrientation
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val density = activity.resources.displayMetrics.density
+        fun pillBg(active: Boolean) = GradientDrawable().apply {
+            cornerRadius = 16f * density
+            setColor(if (active) 0xCCFFFFFF.toInt() else 0x88000000.toInt())
+        }
+        val pipPill = TextView(activity).apply {
+            text = "PiP"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(Color.WHITE)
+            background = pillBg(false)
+            setPadding((10 * density).toInt(), (6 * density).toInt(), (10 * density).toInt(), (6 * density).toInt())
+            setOnClickListener {
+                (activity as? MainActivity)?.requestPictureInPicture()
+            }
+        }
+        val controls = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            elevation = 24f * density
+            addView(pipPill)
+            setOnApplyWindowInsetsListener { v, insets ->
+                val cutout = insets.getInsets(WindowInsets.Type.displayCutout())
+                v.setPadding(0, cutout.top, cutout.right, 0)
+                insets
+            }
+        }
         val frame = FrameLayout(activity).apply {
             setBackgroundColor(Color.BLACK)
             addView(
@@ -62,7 +95,19 @@ class FullscreenVideo(private val context: Context) {
                     Gravity.CENTER,
                 ),
             )
+            addView(
+                controls,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.END,
+                ).apply {
+                    topMargin = (16 * density).toInt()
+                    marginEnd = (16 * density).toInt()
+                },
+            )
         }
+        controls.bringToFront()
         (activity.window.decorView as ViewGroup).addView(
             frame,
             ViewGroup.LayoutParams.MATCH_PARENT,

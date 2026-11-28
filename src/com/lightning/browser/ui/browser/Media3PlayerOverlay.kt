@@ -1,5 +1,9 @@
 package com.lightning.browser.ui.browser
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.view.SurfaceView
 import android.view.ViewGroup
 import androidx.annotation.OptIn
@@ -13,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,22 +57,33 @@ data class Media3Request(
     val title: String,
 )
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 fun Media3PlayerOverlay(
     request: Media3Request,
+    hdrEnabled: Boolean = true,
     inPictureInPicture: Boolean = false,
+    onHdrToggle: (Boolean) -> Unit = {},
+    onEnterPip: () -> Unit = {},
     onPlaybackStateChange: (isPlaying: Boolean, aspectWidth: Int, aspectHeight: Int) -> Unit = { _, _, _ -> },
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
 
-    val trackSelector = remember {
+    val trackSelector = remember(hdrEnabled) {
         DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
                     .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                    .setAllowVideoMixedDecoderSupportAdaptiveness(true)
+                    .setAllowVideoNonSeamlessAdaptiveness(true)
                     .setAllowAudioMixedMimeTypeAdaptiveness(true),
             )
         }
@@ -187,6 +204,35 @@ fun Media3PlayerOverlay(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                Spacer(Modifier.size(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (hdrEnabled) Color.White.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.55f),
+                    onClick = { onHdrToggle(!hdrEnabled) },
+                ) {
+                    Text(
+                        text = stringResource(R.string.media_hdr),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (hdrEnabled) Color.Black else Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.55f),
+                ) {
+                    IconButton(
+                        onClick = onEnterPip,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PictureInPictureAlt,
+                            contentDescription = stringResource(R.string.media_pip),
+                            tint = Color.White,
+                        )
+                    }
+                }
             }
         }
     }

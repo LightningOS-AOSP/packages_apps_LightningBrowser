@@ -49,11 +49,13 @@ fun BrowsingScreen(
     duplicateTabWarningEnabled: Boolean,
     recentlyClosedEnabled: Boolean,
     waybackEnabled: Boolean,
+    hdrPlaybackEnabled: Boolean,
     autoCloseInactiveEnabled: Boolean,
     autoCloseInactiveDays: Int,
     onDuplicateTabWarningChange: (Boolean) -> Unit,
     onRecentlyClosedChange: (Boolean) -> Unit,
     onWaybackChange: (Boolean) -> Unit,
+    onHdrPlaybackChange: (Boolean) -> Unit,
     onAutoCloseInactiveChange: (Boolean) -> Unit,
     onAutoCloseInactiveDaysChange: (Int) -> Unit,
     onBack: () -> Unit,
@@ -73,7 +75,7 @@ fun BrowsingScreen(
     ) {
         SettingsHeader(stringResource(R.string.browsing_title), onBack)
         Spacer(Modifier.height(16.dp))
-        GroupedColumn(if (autoCloseInactiveEnabled) 5 else 4) { i, shape ->
+        GroupedColumn(if (autoCloseInactiveEnabled) 6 else 5) { i, shape ->
             when (i) {
                 0 -> SettingsSwitchRow(
                     title = stringResource(R.string.browsing_duplicate_warning),
@@ -97,6 +99,13 @@ fun BrowsingScreen(
                     shape = shape,
                 )
                 3 -> SettingsSwitchRow(
+                    title = stringResource(R.string.browsing_hdr_playback),
+                    summary = stringResource(R.string.browsing_hdr_playback_summary),
+                    checked = hdrPlaybackEnabled,
+                    onCheckedChange = onHdrPlaybackChange,
+                    shape = shape,
+                )
+                4 -> SettingsSwitchRow(
                     title = stringResource(R.string.browsing_auto_close_inactive),
                     summary = stringResource(R.string.browsing_auto_close_inactive_summary),
                     checked = autoCloseInactiveEnabled,

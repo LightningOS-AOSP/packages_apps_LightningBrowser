@@ -49,6 +49,7 @@ object BrowserStore {
     private const val KEY_SCREENSHOT_TRIGGER = "scrolling_screenshot_trigger"
     private const val KEY_AUTO_CLOSE_INACTIVE_ENABLED = "auto_close_inactive_enabled"
     private const val KEY_AUTO_CLOSE_INACTIVE_DAYS = "auto_close_inactive_days"
+    private const val KEY_HDR_PLAYBACK_ENABLED = "hdr_playback_enabled"
     private const val KEY_TABS = "open_tabs"
     private const val KEY_ACTIVE_TAB = "active_tab_index"
     private const val KEY_STARTUP = "startup_behavior"
@@ -339,6 +340,13 @@ object BrowserStore {
         THREE_FINGER_UP,
         TWO_FINGER_DOUBLE_TAP,
         TILE,
+    }
+
+    fun loadHdrPlaybackEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HDR_PLAYBACK_ENABLED, true)
+
+    fun saveHdrPlaybackEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HDR_PLAYBACK_ENABLED, value).apply()
     }
 
     fun loadAutoCloseInactiveEnabled(context: Context): Boolean =
