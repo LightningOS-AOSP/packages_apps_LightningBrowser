@@ -197,7 +197,8 @@
     <string name="home_pinned_removed">Pinned site removed</string>
 
     <string name="about_website_url">https://lightning-web-web.vercel.app</string>
-    <string name="about_licenses_body">Lightning Browser is Apache-2.0 licensed.\n\nIt builds on Chromium-inspired WebView APIs, AndroidX Compose (Apache-2.0), Kotlin (Apache-2.0) and a few MIT-licensed helpers. Full license texts ship with the AOSP build this browser is part of.</string>
+    <string name="about_licenses_body">Lightning Browser is licensed under the Apache License 2.0.\n\nThird party libraries and engines:\n\n• AndroidX Compose, Activity, Lifecycle &amp; WebKit (Apache 2.0)\n• Kotlin &amp; Kotlinx Coroutines (Apache 2.0)\n• Android Framework WebView APIs (Apache 2.0)\n• Bergamot Translator (MPL 2.0) &amp; Marian NMT (MIT): WebAssembly translation engine. Source at github.com/browsermt\n• Mozilla Translations Models (MPL 2.0): neural translation models. Source at github.com/mozilla\n• StevenBlack Unified Hosts (MIT): ad blocking list. Source at github.com/StevenBlack/hosts</string>
+    <string name="about_services_body">External network services used for optional browser features:\n\n• Wayback Machine: archived page fallback. Visit archive.org\n• Cloudflare DNS: DNS over HTTPS resolver. Visit cloudflare.com\n• Google Public DNS: DNS over HTTPS resolver. Visit dns.google\n• Quad9 DNS: DNS over HTTPS resolver. Visit quad9.net</string>
 
     <string name="search_engine_title">Search engine</string>
     <string name="search_engine_subtitle">Chosen from the address bar when you type a search.</string>
@@ -298,8 +299,10 @@
 
     <string name="about_title">About</string>
     <string name="about_version">Version 1.0</string>
-    <string name="about_licenses">Open-source licenses</string>
-    <string name="about_licenses_summary">Apache, MIT and GPL components</string>
+    <string name="about_licenses">Open source licenses</string>
+    <string name="about_licenses_summary">Apache 2.0, MPL 2.0 and MIT components</string>
+    <string name="about_services">Third party services</string>
+    <string name="about_services_summary">External network and lookup services</string>
     <string name="about_website">Website</string>
     <string name="about_website_summary">lightning-web-web.vercel.app</string>
 
