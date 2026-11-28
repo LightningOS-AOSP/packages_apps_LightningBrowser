@@ -59,6 +59,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FileDownload
@@ -71,6 +72,7 @@ import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tab
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,6 +89,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -123,6 +126,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import com.lightning.browser.R
+import com.lightning.browser.translate.ModelRepository
+import com.lightning.browser.translate.TabTranslationState
+import com.lightning.browser.translate.TranslationManager
 import com.lightning.browser.ui.BrowserStore
 import com.lightning.browser.ui.components.GroupedColumn
 import com.lightning.browser.ui.components.MorphLoader
@@ -1026,6 +1032,89 @@ fun BrowserScreen(
                         onDismiss = { downloadPopup = null },
                     )
                 }
+            }
+            val translateStates by TranslationManager.tabStates.collectAsState()
+            val activeTranslateState = activeTab?.id?.let { translateStates[it] } ?: TabTranslationState.Idle
+            var showTranslateLangDialog by remember { mutableStateOf(false) }
+            LaunchedEffect(activeTranslateState, activeTab?.id) {
+                val tabId = activeTab?.id ?: return@LaunchedEffect
+                when (activeTranslateState) {
+                    is TabTranslationState.ChooseLanguage -> showTranslateLangDialog = true
+                    is TabTranslationState.Prompt -> {
+                        delay(8_000L)
+                        TranslationManager.dismissBanner(tabId)
+                    }
+                    is TabTranslationState.Translated -> if (!activeTranslateState.bannerHidden) {
+                        delay(4_000L)
+                        TranslationManager.dismissBanner(tabId)
+                    }
+                    is TabTranslationState.Error -> {
+                        delay(5_000L)
+                        TranslationManager.dismissBanner(tabId)
+                    }
+                    else -> Unit
+                }
+            }
+            val showTranslateBanner = when (activeTranslateState) {
+                is TabTranslationState.Idle,
+                is TabTranslationState.ChooseLanguage -> false
+                is TabTranslationState.Translated -> !activeTranslateState.bannerHidden
+                else -> true
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showTranslateBanner &&
+                    !isEditing &&
+                    !finding &&
+                    downloadPopup == null,
+                enter = slideInVertically(tween(220)) { it } + fadeIn(tween(220)),
+                exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(3f)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                if (activeTab != null) {
+                    TranslationBanner(
+                        state = activeTranslateState,
+                        onTranslate = {
+                            val prompt = activeTranslateState as? TabTranslationState.Prompt
+                            if (prompt != null) {
+                                TranslationManager.translateTab(
+                                    context = context,
+                                    tabId = activeTab.id,
+                                    targetLang = prompt.to,
+                                    sourceLangOverride = prompt.from,
+                                )
+                            }
+                        },
+                        onToggleOriginal = { TranslationManager.toggleOriginal(activeTab.id) },
+                        onPickLanguage = { showTranslateLangDialog = true },
+                        onClose = { TranslationManager.dismissBanner(activeTab.id) },
+                    )
+                }
+            }
+            if (showTranslateLangDialog && activeTab != null) {
+                TranslateLanguageDialog(
+                    currentTarget = (activeTranslateState as? TabTranslationState.Translated)?.to
+                        ?: TranslationManager.defaultTargetLanguage(),
+                    onSelect = { code ->
+                        showTranslateLangDialog = false
+                        val src = (activeTranslateState as? TabTranslationState.Translated)?.from
+                            ?: (activeTranslateState as? TabTranslationState.ChooseLanguage)?.from
+                        TranslationManager.translateTab(
+                            context = context,
+                            tabId = activeTab.id,
+                            targetLang = code,
+                            sourceLangOverride = src,
+                        )
+                    },
+                    onDismiss = {
+                        showTranslateLangDialog = false
+                        if (activeTranslateState is TabTranslationState.ChooseLanguage) {
+                            TranslationManager.stopTab(activeTab.id)
+                        }
+                    },
+                )
             }
         }
     }
@@ -2272,6 +2361,7 @@ private fun BrowserPage(
 
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
+                        TranslationManager.onPageStarted(config.tab.id)
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
                             val parsed = runCatching { Uri.parse(url) }.getOrNull()
                             val lastSeg = parsed?.lastPathSegment.orEmpty()
@@ -2399,6 +2489,9 @@ private fun BrowserPage(
                             url ?: current.url,
                         )
                         config.onNavChange(view?.canGoBack() ?: false, view?.canGoForward() ?: false)
+                        if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
+                            TranslationManager.detectPageLanguage(context, config.tab.id)
+                        }
                     }
                 }
             }.also {
@@ -2408,6 +2501,7 @@ private fun BrowserPage(
                     it.loadUrl(tab.url)
                 }
             }).also { wv ->
+                TranslationManager.attachTabWebView(tab.id, wv)
                 (wv.parent as? ViewGroup)?.removeView(wv)
                 wv.visibility = if (isVisibleLayer) View.VISIBLE else View.INVISIBLE
                 if (isActive) wv.onResume() else if (!isVisibleLayer) wv.onPause()
@@ -3384,4 +3478,176 @@ private fun handleIntentUri(context: Context, view: WebView?, uriString: String)
         view?.post { view.loadUrl(fallbackUrl) }
     }
     return true
+}
+
+@Composable
+private fun TranslationBanner(
+    state: TabTranslationState,
+    onTranslate: () -> Unit,
+    onToggleOriginal: () -> Unit,
+    onPickLanguage: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val colors = LightningTheme.colors
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerHigh,
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Translate,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                val label = when (state) {
+                    is TabTranslationState.Prompt ->
+                        stringResource(R.string.translate_prompt, ModelRepository.displayName(state.from))
+                    is TabTranslationState.ChooseLanguage -> ""
+                    is TabTranslationState.Downloading ->
+                        stringResource(R.string.translate_downloading, state.label)
+                    is TabTranslationState.Translating ->
+                        stringResource(R.string.translate_translating, ModelRepository.displayName(state.to))
+                    is TabTranslationState.Translated -> if (state.showingOriginal) {
+                        stringResource(R.string.translate_showing_original)
+                    } else {
+                        stringResource(R.string.translate_translated, ModelRepository.displayName(state.to))
+                    }
+                    is TabTranslationState.Error -> state.message
+                    TabTranslationState.Idle -> ""
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state is TabTranslationState.Prompt) {
+                    TextButton(onClick = onTranslate) {
+                        Text(
+                            text = stringResource(R.string.menu_translate),
+                            color = colors.primary,
+                        )
+                    }
+                } else if (state is TabTranslationState.Translated) {
+                    TextButton(onClick = onPickLanguage) {
+                        Text(
+                            text = ModelRepository.displayName(state.to),
+                            color = colors.primary,
+                        )
+                    }
+                    TextButton(onClick = onToggleOriginal) {
+                        Text(
+                            text = stringResource(
+                                if (state.showingOriginal) R.string.translate_show_translated
+                                else R.string.translate_show_original,
+                            ),
+                            color = colors.primary,
+                        )
+                    }
+                }
+                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.browser_clear_query),
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            if (state is TabTranslationState.Downloading) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { state.progress.coerceIn(0f, 1f) },
+                    color = colors.primary,
+                    trackColor = colors.surfaceContainerHighest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape),
+                )
+            } else if (state is TabTranslationState.Translating) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    color = colors.primary,
+                    trackColor = colors.surfaceContainerHighest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranslateLanguageDialog(
+    currentTarget: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LightningTheme.colors
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = colors.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 20.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.translate_choose_language),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.onSurface,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp),
+                ) {
+                    items(ModelRepository.supportedLanguages.size) { idx ->
+                        val lang = ModelRepository.supportedLanguages[idx]
+                        val selected = lang.code == currentTarget
+                        Surface(
+                            onClick = { onSelect(lang.code) },
+                            color = if (selected) colors.primaryContainer else Color.Transparent,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                            ) {
+                                Text(
+                                    text = lang.displayName,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = colors.onPrimaryContainer,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

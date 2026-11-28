@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -98,6 +99,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.lightning.browser.IncognitoActivity
 import com.lightning.browser.IncomingPdfRequest
 import com.lightning.browser.R
+import com.lightning.browser.translate.TabTranslationState
+import com.lightning.browser.translate.TranslationManager
 import com.lightning.browser.ui.BrowserStore
 import com.lightning.browser.ui.bar.LightningBottomBar
 import com.lightning.browser.ui.bar.QuickArcMenu
@@ -1950,6 +1953,9 @@ fun LightningBrowserRoot(
                     }
                 },
             )
+            val translateStates by TranslationManager.tabStates.collectAsState()
+            val activeTabId = tabs.getOrNull(activeIndex)?.id
+            val activeTranslateState = activeTabId?.let { translateStates[it] }
             AppMenuSheet(
                 visible = showMenu,
                 onHide = { showMenu = false },
@@ -1962,6 +1968,18 @@ fun LightningBrowserRoot(
                     val tab = tabs.getOrNull(activeIndex)
                     if (tab != null) {
                         tabs[activeIndex] = tab.copy(desktopMode = !tab.desktopMode)
+                    }
+                },
+                translated = activeTranslateState is TabTranslationState.Translated &&
+                    !activeTranslateState.showingOriginal,
+                onTranslate = {
+                    val tab = tabs.getOrNull(activeIndex)
+                    if (tab != null) {
+                        if (activeTranslateState is TabTranslationState.Translated) {
+                            TranslationManager.toggleOriginal(tab.id)
+                        } else {
+                            TranslationManager.translateTab(context, tab.id)
+                        }
                     }
                 },
                 onPrint = { openPrintSheet() },

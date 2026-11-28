@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Lightning Translator Engine</title>
+</head>
+<body>
+<script type="module">
+import { BatchTranslator } from "https://appassets.androidplatform.net/assets/translator/translator.js";
+
+let translator = null;
+let currentRegistryStamp = "";
+
+function ensureTranslator(registryStamp) {
+    if (translator && currentRegistryStamp === registryStamp) {
+        return translator;
+    }
+    if (translator) {
+        try { translator.delete(); } catch (_) {}
+        translator = null;
+    }
+    currentRegistryStamp = registryStamp || "";
+    translator = new BatchTranslator({
+        batchSize: 8,
+        pivotLanguage: "en",
+        registryUrl: "https://appassets.androidplatform.net/models/registry.json?v=" + encodeURIComponent(currentRegistryStamp),
+        workerUrl: "https://appassets.androidplatform.net/assets/translator/worker/translator-worker.js",
+        downloadTimeout: 0,
+    });
+    return translator;
+}
+
+function postToKotlin(payload) {
+    if (window.__lightningBridge) {
+        window.__lightningBridge.postMessage(JSON.stringify(payload));
+    }
+}
+
+async function handleTranslate(msg) {
+    const { requestId, tabId, from, to, items, registryStamp } = msg;
+    try {
+        const instance = ensureTranslator(registryStamp);
+        const results = await Promise.all(
+            items.map(async (item) => {
+                const res = await instance.translate({
+                    from,
+                    to,
+                    text: item.html,
+                    html: true,
+                });
+                return { id: item.id, html: res.target.text };
+            })
+        );
+        postToKotlin({
+            type: "translated",
+            requestId,
+            tabId,
+            from,
+            to,
+            items: results,
+        });
+    } catch (err) {
+        postToKotlin({
+            type: "error",
+            requestId,
+            tabId,
+            message: err ? String(err.message || err) : "Translation failed",
+        });
+    }
+}
+
+function setupBridge() {
+    if (!window.__lightningBridge) {
+        setTimeout(setupBridge, 20);
+        return;
+    }
+    window.__lightningBridge.onmessage = (event) => {
+        let msg;
+        try {
+            msg = JSON.parse(event.data);
+        } catch (_) {
+            return;
+        }
+        if (msg.type === "translate") {
+            handleTranslate(msg);
+        } else if (msg.type === "cleanup") {
+            if (translator) {
+                try { translator.delete(); } catch (_) {}
+                translator = null;
+                currentRegistryStamp = "";
+            }
+            postToKotlin({ type: "cleaned" });
+        }
+    };
+    postToKotlin({ type: "ready" });
+}
+
+setupBridge();
+</script>
+</body>
+</html>

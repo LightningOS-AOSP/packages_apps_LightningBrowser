@@ -46,6 +46,15 @@
     <string name="menu_copy_url">Copy URL</string>
     <string name="menu_copy_url_copied">URL copied to clipboard</string>
     <string name="menu_find_in_page">Find in page</string>
+    <string name="menu_translate">Translate</string>
+    <string name="translate_prompt">Page is in %1$s</string>
+    <string name="translate_downloading">Downloading %1$s model…</string>
+    <string name="translate_translating">Translating to %1$s…</string>
+    <string name="translate_translated">Translated to %1$s</string>
+    <string name="translate_showing_original">Showing original</string>
+    <string name="translate_show_original">Original</string>
+    <string name="translate_show_translated">Translated</string>
+    <string name="translate_choose_language">Translate to</string>
     <string name="menu_desktop_site">Desktop site</string>
     <string name="menu_print">Print</string>
     <string name="print_sheet_title">Print page</string>
