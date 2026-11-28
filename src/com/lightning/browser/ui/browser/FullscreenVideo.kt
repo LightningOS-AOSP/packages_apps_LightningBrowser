@@ -57,7 +57,7 @@ class FullscreenVideo(private val context: Context) {
         customView = view
         callback = viewCallback
         previousOrientation = activity.requestedOrientation
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         val density = activity.resources.displayMetrics.density
         fun pillBg(active: Boolean) = GradientDrawable().apply {
             cornerRadius = 16f * density
