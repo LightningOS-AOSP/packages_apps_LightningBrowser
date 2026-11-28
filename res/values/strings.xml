@@ -399,6 +399,8 @@
     <string name="toolbar_behavior_top_always_desc">Keep top search bar visible while hiding bottom bar on scroll</string>
     <string name="toolbar_behavior_bottom_always">Bottom bar always visible</string>
     <string name="toolbar_behavior_bottom_always_desc">Keep bottom bar visible while hiding top search bar on scroll</string>
+    <string name="controls_floating_toolbars">Floating toolbar pills</string>
+    <string name="controls_floating_toolbars_summary">Float the search bar and bottom bar as independent pills inside webpages with no background</string>
 
     <string name="controls_scrolling_screenshot">Full page scrolling screenshot</string>
     <string name="controls_scrolling_screenshot_summary">Capture the entire webpage from top to bottom</string>

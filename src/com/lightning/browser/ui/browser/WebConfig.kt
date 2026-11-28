@@ -57,4 +57,6 @@ class WebConfig(
     var onMailtoPrompt: (Uri) -> Unit = {}
     var onOpenMedia: (url: String, title: String) -> Unit = { _, _ -> }
     var onVideoStateChanged: (playing: Boolean, width: Int, height: Int) -> Unit = { _, _, _ -> }
+    var onWebViewTouch: () -> Unit = {}
+    var onWebViewSwipe: () -> Unit = {}
 }

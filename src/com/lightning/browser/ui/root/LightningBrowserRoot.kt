@@ -363,6 +363,7 @@ fun LightningBrowserRoot(
     var hapticsEnabled by remember { mutableStateOf(BrowserStore.loadHapticFeedback(context)) }
     val haptics = rememberLightningHaptics()
     var barScrollBehavior by remember { mutableStateOf(BrowserStore.loadBarScrollBehavior(context)) }
+    var floatingToolbarsEnabled by remember { mutableStateOf(BrowserStore.loadFloatingToolbars(context)) }
     var scrollingScreenshotEnabled by remember { mutableStateOf(BrowserStore.loadScrollingScreenshotEnabled(context)) }
     var screenshotTrigger by remember { mutableStateOf(BrowserStore.loadScreenshotTrigger(context)) }
     var capturingScreenshot by remember { mutableStateOf(false) }
@@ -598,6 +599,9 @@ fun LightningBrowserRoot(
     }
     LaunchedEffect(barScrollBehavior) {
         if (!incognito) BrowserStore.saveBarScrollBehavior(context, barScrollBehavior)
+    }
+    LaunchedEffect(floatingToolbarsEnabled) {
+        if (!incognito) BrowserStore.saveFloatingToolbars(context, floatingToolbarsEnabled)
     }
     LaunchedEffect(scrollingScreenshotEnabled) {
         if (!incognito) BrowserStore.saveScrollingScreenshotEnabled(context, scrollingScreenshotEnabled)
@@ -1573,6 +1577,30 @@ fun LightningBrowserRoot(
                 BrowserStore.BarScrollBehavior.HIDE_BOTH,
                 BrowserStore.BarScrollBehavior.TOP_ALWAYS -> chromeVisible
             }
+    var lastBarInteractionToken by remember { mutableStateOf(0L) }
+    LaunchedEffect(
+        chromeVisible,
+        lastBarInteractionToken,
+        floatingToolbarsEnabled,
+        screen,
+        inPictureInPicture,
+        activeMediaRequest,
+        showQuickArc,
+        showMenu,
+    ) {
+        if (screen == LightningScreen.BROWSER &&
+            floatingToolbarsEnabled &&
+            chromeVisible &&
+            !inPictureInPicture &&
+            activeMediaRequest == null &&
+            !showQuickArc &&
+            !showMenu
+        ) {
+            delay(3000L)
+            chromeVisible = false
+        }
+    }
+
     val showBar = !inPictureInPicture && (
         screen == LightningScreen.HOME ||
             screen == LightningScreen.TABS ||
@@ -1580,7 +1608,7 @@ fun LightningBrowserRoot(
             (screen == LightningScreen.BROWSER && isBottomBarVisible)
         )
     val barPadding by animateDpAsState(
-        targetValue = if (showBar) BAR_BOTTOM_PADDING else 0.dp,
+        targetValue = if (showBar && !(screen == LightningScreen.BROWSER && floatingToolbarsEnabled)) BAR_BOTTOM_PADDING else 0.dp,
         animationSpec = tween(200),
         label = "barPadding",
     )
@@ -1645,8 +1673,19 @@ fun LightningBrowserRoot(
                         findSignal = findInPageSignal,
                         onFindConsumed = { findInPageSignal = 0 },
                         chromeVisible = chromeVisible,
-                        onChromeVisibleChange = { chromeVisible = it },
+                        onChromeVisibleChange = {
+                            chromeVisible = it
+                            if (it) lastBarInteractionToken++
+                        },
                         barScrollBehavior = barScrollBehavior,
+                        floatingToolbarsEnabled = floatingToolbarsEnabled,
+                        onWebViewTouch = { lastBarInteractionToken++ },
+                        onWebViewSwipe = {
+                            if (floatingToolbarsEnabled && !chromeVisible) {
+                                chromeVisible = true
+                            }
+                            lastBarInteractionToken++
+                        },
                         recentSearches = recentSearches,
                         recentPages = recentPages,
                         history = history,
@@ -2203,9 +2242,11 @@ fun LightningBrowserRoot(
                         onHapticsChange = { hapticsEnabled = it },
                         onOpenQuickArc = { navigateTo(LightningScreen.QUICK_ARC) },
                         barScrollBehavior = barScrollBehavior,
+                        floatingToolbarsEnabled = floatingToolbarsEnabled,
                         scrollingScreenshotEnabled = scrollingScreenshotEnabled,
                         screenshotTrigger = screenshotTrigger,
                         onBarScrollBehaviorChange = { barScrollBehavior = it },
+                        onFloatingToolbarsEnabledChange = { floatingToolbarsEnabled = it },
                         onScrollingScreenshotEnabledChange = { scrollingScreenshotEnabled = it },
                         onScreenshotTriggerChange = { screenshotTrigger = it },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
@@ -2381,8 +2422,15 @@ fun LightningBrowserRoot(
                         currentTab.domain.isNotEmpty() &&
                         bookmarks.any { it.domain == currentTab.domain }
                     LightningBottomBar(
-                        onBack = { webViews[activeIndex]?.goBack() },
-                        onForward = { webViews[activeIndex]?.goForward() },
+                        floating = floatingToolbarsEnabled && screen == LightningScreen.BROWSER,
+                        onBack = {
+                            lastBarInteractionToken++
+                            webViews[activeIndex]?.goBack()
+                        },
+                        onForward = {
+                            lastBarInteractionToken++
+                            webViews[activeIndex]?.goForward()
+                        },
                         backEnabled = navStates[activeIndex]?.canGoBack == true,
                         forwardEnabled = navStates[activeIndex]?.canGoForward == true,
                         bookmarked = isCurrentBookmarked,

@@ -107,6 +107,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -333,6 +335,9 @@ fun BrowserScreen(
     chromeVisible: Boolean = true,
     onChromeVisibleChange: (Boolean) -> Unit = {},
     barScrollBehavior: BrowserStore.BarScrollBehavior = BrowserStore.BarScrollBehavior.HIDE_BOTH,
+    floatingToolbarsEnabled: Boolean = true,
+    onWebViewTouch: () -> Unit = {},
+    onWebViewSwipe: () -> Unit = {},
     recentSearches: List<String> = emptyList(),
     recentPages: List<RecentPage> = emptyList(),
     history: List<HistoryEntry> = emptyList(),
@@ -665,7 +670,10 @@ fun BrowserScreen(
         BrowserStore.BarScrollBehavior.BOTTOM_ALWAYS -> chromeVisible
     }
 
+    val isFloatingTopBar = floatingToolbarsEnabled && !isEditing && !finding && !inPictureInPicture
+
     Column(modifier.fillMaxSize()) {
+        if (!isFloatingTopBar) {
         AnimatedVisibility(
             visible = topBarVisible || isEditing || finding,
             enter = expandVertically(tween(200)) + fadeIn(tween(200)),
@@ -703,6 +711,7 @@ fun BrowserScreen(
             query = query,
             editing = isEditing && browserVisible,
             browserVisible = browserVisible,
+            floating = false,
             onQueryChange = { query = it },
             onEditStart = {
                 if (!browserVisible) return@UrlRow
@@ -728,8 +737,9 @@ fun BrowserScreen(
         )
         }
         }
+        }
         val activeProgress = progress[activeIndex] ?: 100
-        if (activeProgress < 100) {
+        if (!isFloatingTopBar && activeProgress < 100) {
             LinearProgressIndicator(
                 progress = { activeProgress / 100f },
                 color = LightningTheme.colors.primary,
@@ -881,6 +891,8 @@ fun BrowserScreen(
                             screenshotTrigger = screenshotTrigger,
                             onTriggerScrollingScreenshot = onTriggerScrollingScreenshot,
                             onOpenMedia = onOpenMedia,
+                            onWebViewTouch = { if (isActive) onWebViewTouch() },
+                            onWebViewSwipe = { if (isActive) onWebViewSwipe() },
                             inPictureInPicture = inPictureInPicture,
                             onHttpError = { failedUrl, statusCode ->
                                 if (waybackEnabled && isActive && statusCode in listOf(404, 410, 502, 504)) {
@@ -903,6 +915,50 @@ fun BrowserScreen(
                                 },
                         )
                     }
+                }
+            }
+            if (isFloatingTopBar) {
+                if (activeProgress < 100) {
+                    LinearProgressIndicator(
+                        progress = { activeProgress / 100f },
+                        color = LightningTheme.colors.primary,
+                        trackColor = Color.Transparent,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(3f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(3.dp),
+                    )
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = topBarVisible,
+                    enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { -it },
+                    exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .zIndex(3f),
+                ) {
+                    UrlRow(
+                        address = displayAddress(activeTab?.url.orEmpty(), activeTab?.domain.orEmpty()),
+                        query = query,
+                        editing = false,
+                        browserVisible = browserVisible,
+                        floating = true,
+                        onSwipeUp = { onChromeVisibleChange(false) },
+                        onQueryChange = { query = it },
+                        onEditStart = {
+                            if (!browserVisible) return@UrlRow
+                            onClearEditFromHome()
+                            onClearPendingNewTab()
+                            editing = true
+                            query = activeTab?.url.orEmpty()
+                        },
+                        onCancel = { cancelEdit() },
+                        onSubmit = {},
+                        onRefresh = { webViews[activeIndex]?.reload() },
+                        readingMinutes = if (readingTimeEnabled) activeTab?.id?.let { readingTimes[it]?.minutes } else null,
+                    )
                 }
             }
             androidx.compose.animation.AnimatedVisibility(
@@ -2085,6 +2141,8 @@ private fun BrowserPage(
     screenshotTrigger: BrowserStore.ScreenshotTrigger,
     onTriggerScrollingScreenshot: () -> Unit,
     onOpenMedia: (String, String) -> Unit,
+    onWebViewTouch: () -> Unit = {},
+    onWebViewSwipe: () -> Unit = {},
     inPictureInPicture: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -2141,6 +2199,8 @@ private fun BrowserPage(
                     this.screenshotTrigger = screenshotTrigger
                     this.onScrollingScreenshot = onTriggerScrollingScreenshot
                     this.onOpenMedia = onOpenMedia
+                    this.onWebViewTouch = onWebViewTouch
+                    this.onWebViewSwipe = onWebViewSwipe
                     this.onVideoStateChanged = onVideoStateChanged
                 }
                 tag = config
@@ -2779,6 +2839,8 @@ private fun UrlRow(
     query: String,
     editing: Boolean,
     browserVisible: Boolean = true,
+    floating: Boolean = false,
+    onSwipeUp: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onEditStart: () -> Unit,
     onCancel: () -> Unit,
@@ -2801,7 +2863,32 @@ private fun UrlRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .then(
+                if (floating && !editing) {
+                    Modifier.pointerInput(onSwipeUp) {
+                        var dragY = 0f
+                        val thresholdPx = 24.dp.toPx()
+                        detectVerticalDragGestures(
+                            onDragStart = { dragY = 0f },
+                            onVerticalDrag = { _, dragAmount ->
+                                dragY += dragAmount
+                                if (dragY < -thresholdPx) {
+                                    onSwipeUp()
+                                    dragY = 0f
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(
+                start = 16.dp,
+                end = if (floating && !editing) 16.dp else 8.dp,
+                top = 8.dp,
+                bottom = 8.dp,
+            ),
     ) {
         if (editing) {
             TextField(
@@ -2861,8 +2948,9 @@ private fun UrlRow(
             Surface(
                 onClick = { if (browserVisible) onEditStart() },
                 enabled = browserVisible,
-                color = colors.surfaceContainerHigh,
+                color = if (floating) colors.surfaceContainerHigh.copy(alpha = 0.92f) else colors.surfaceContainerHigh,
                 shape = RoundedCornerShape(26.dp),
+                shadowElevation = if (floating) 8.dp else 0.dp,
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp),
@@ -3789,6 +3877,7 @@ private class ScrollingGestureWebView(context: Context) : WebView(context) {
     private var lastTriggerAt = 0L
 
     private var singleTouchTracking = false
+    private var singleTouchSwiped = false
     private var singleTouchStartY = 0f
     private var singleTouchLastY = 0f
     private var singleTouchLastScrollY = 0
@@ -3820,16 +3909,23 @@ private class ScrollingGestureWebView(context: Context) : WebView(context) {
         if (ev.pointerCount == 1) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    cfg.onWebViewTouch()
                     singleTouchTracking = true
+                    singleTouchSwiped = false
                     singleTouchStartY = ev.y
                     singleTouchLastY = ev.y
                     singleTouchLastScrollY = scrollY
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    cfg.onWebViewTouch()
                     if (singleTouchTracking) {
                         val currentScrollY = scrollY
                         val dy = ev.y - singleTouchLastY
                         val totalDown = ev.y - singleTouchStartY
+                        if (!singleTouchSwiped && kotlin.math.abs(totalDown) > touchSlop) {
+                            singleTouchSwiped = true
+                            cfg.onWebViewSwipe()
+                        }
                         if (currentScrollY == singleTouchLastScrollY && dy > 0f && totalDown > touchSlop) {
                             cfg.onScrolled(currentScrollY, -(dy.toInt().coerceAtLeast(1)))
                         }
@@ -3838,11 +3934,15 @@ private class ScrollingGestureWebView(context: Context) : WebView(context) {
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    cfg.onWebViewTouch()
                     singleTouchTracking = false
+                    singleTouchSwiped = false
                 }
             }
         } else {
+            cfg.onWebViewTouch()
             singleTouchTracking = false
+            singleTouchSwiped = false
         }
 
         val trigger = cfg.screenshotTrigger

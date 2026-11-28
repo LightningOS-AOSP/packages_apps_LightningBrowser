@@ -23,11 +23,13 @@ fun ControlsScreen(
     hapticsEnabled: Boolean,
     quickArcSummary: String,
     barScrollBehavior: BarScrollBehavior,
+    floatingToolbarsEnabled: Boolean,
     scrollingScreenshotEnabled: Boolean,
     screenshotTrigger: ScreenshotTrigger,
     onHapticsChange: (Boolean) -> Unit,
     onOpenQuickArc: () -> Unit,
     onBarScrollBehaviorChange: (BarScrollBehavior) -> Unit,
+    onFloatingToolbarsEnabledChange: (Boolean) -> Unit,
     onScrollingScreenshotEnabledChange: (Boolean) -> Unit,
     onScreenshotTriggerChange: (ScreenshotTrigger) -> Unit,
     onBack: () -> Unit,
@@ -96,6 +98,17 @@ fun ControlsScreen(
                 summary = stringResource(descRes),
                 selected = barScrollBehavior == behavior,
                 onClick = { onBarScrollBehaviorChange(behavior) },
+                shape = shape,
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+        GroupedColumn(1) { _, shape ->
+            SettingsSwitchRow(
+                title = stringResource(R.string.controls_floating_toolbars),
+                summary = stringResource(R.string.controls_floating_toolbars_summary),
+                checked = floatingToolbarsEnabled,
+                onCheckedChange = onFloatingToolbarsEnabledChange,
                 shape = shape,
             )
         }

@@ -29,6 +29,7 @@ import com.lightning.browser.ui.theme.LightningTheme
 @Composable
 fun LightningBottomBar(
     modifier: Modifier = Modifier,
+    floating: Boolean = false,
     onBack: () -> Unit = {},
     onForward: () -> Unit = {},
     onBookmark: () -> Unit = {},
@@ -48,9 +49,9 @@ fun LightningBottomBar(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            color = colors.surfaceContainerHighest,
+            color = if (floating) colors.surfaceContainerHighest.copy(alpha = 0.92f) else colors.surfaceContainerHighest,
             shape = RoundedCornerShape(36.dp),
-            shadowElevation = 10.dp,
+            shadowElevation = if (floating) 12.dp else 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(72.dp),
