@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +50,8 @@ fun PrivacyScreen(
     onHistoryAutoCleanChange: (HistoryAutoClean) -> Unit,
     onOpenDns: () -> Unit,
     onOpenSitePermissions: () -> Unit,
+    onOpenProtectedSites: () -> Unit = {},
+    protectedCount: Int = 0,
     onClearData: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -145,13 +148,25 @@ fun PrivacyScreen(
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(Modifier.height(20.dp))
-        GroupedColumn(2) { i, shape ->
+        GroupedColumn(3) { i, shape ->
             when (i) {
                 0 -> SettingsRow(
                     icon = Icons.Filled.Apps,
                     title = stringResource(R.string.privacy_site_permissions),
                     summary = stringResource(R.string.privacy_site_permissions_summary),
                     onClick = onOpenSitePermissions,
+                    shape = shape,
+                    index = i,
+                )
+                1 -> SettingsRow(
+                    icon = Icons.Filled.Shield,
+                    title = stringResource(R.string.privacy_protected_sites),
+                    summary = when (protectedCount) {
+                        0 -> stringResource(R.string.privacy_protected_sites_empty_summary)
+                        1 -> stringResource(R.string.privacy_protected_sites_one)
+                        else -> stringResource(R.string.privacy_protected_sites_summary, protectedCount)
+                    },
+                    onClick = onOpenProtectedSites,
                     shape = shape,
                     index = i,
                 )

@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
@@ -96,6 +97,7 @@ fun TabSwitcherScreen(
     thumbnails: Map<String, Bitmap> = emptyMap(),
     onCloseTab: (Int) -> Unit = {},
     onCloseAll: () -> Unit = {},
+    onPurge: () -> Unit = {},
     onNewTab: () -> Unit = {},
     onOpenTab: (Int) -> Unit = {},
 ) {
@@ -170,6 +172,18 @@ fun TabSwitcherScreen(
                     )
                 }
                 Spacer(Modifier.weight(1f))
+                IconButton(
+                    onClick = onPurge,
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteSweep,
+                        contentDescription = stringResource(R.string.purge_title),
+                        tint = colors.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
                 TextButton(
                     onClick = { showCloseAllConfirm = true },
                     enabled = tabs.isNotEmpty(),

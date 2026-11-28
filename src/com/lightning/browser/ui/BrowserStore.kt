@@ -3,6 +3,7 @@ package com.lightning.browser.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.lightning.browser.data.ProtectedDomainDatabase
 import com.lightning.browser.ui.home.PinnedSite
 import com.lightning.browser.ui.settings.Bookmark
 import com.lightning.browser.ui.settings.CustomSearchEngine
@@ -17,6 +18,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -1093,5 +1097,46 @@ object BrowserStore {
 
     fun saveHistoryAutoClean(context: Context, mode: HistoryAutoClean) {
         prefs(context).edit().putString(KEY_HISTORY_AUTO_CLEAN, mode.name).apply()
+    }
+
+    private val _protectedDomains = MutableStateFlow<Set<String>>(emptySet())
+    val protectedDomains: StateFlow<Set<String>> = _protectedDomains.asStateFlow()
+
+    fun initProtectedDomains(context: Context) {
+        val list = ProtectedDomainDatabase.getInstance(context).getAll().map { it.domain }.toSet()
+        _protectedDomains.value = list
+    }
+
+    fun isDomainProtected(domain: String): Boolean {
+        val clean = domain.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .substringBefore('/')
+            .substringBefore(':')
+            .lowercase()
+        if (clean.isEmpty()) return false
+        return _protectedDomains.value.any { prot ->
+            clean == prot || clean.endsWith(".$prot")
+        }
+    }
+
+    fun setDomainProtected(context: Context, domain: String, protected: Boolean, title: String = "") {
+        val clean = domain.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .substringBefore('/')
+            .substringBefore(':')
+            .lowercase()
+        if (clean.isEmpty()) return
+        val db = ProtectedDomainDatabase.getInstance(context)
+        if (protected) {
+            db.addDomain(clean, title)
+            _protectedDomains.value = _protectedDomains.value + clean
+        } else {
+            db.removeDomain(clean)
+            _protectedDomains.value = _protectedDomains.value - clean
+        }
     }
 }

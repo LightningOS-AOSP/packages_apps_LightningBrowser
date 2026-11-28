@@ -99,6 +99,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.lightning.browser.IncognitoActivity
 import com.lightning.browser.IncomingPdfRequest
 import com.lightning.browser.R
+import com.lightning.browser.privacy.PurgeManager
+import com.lightning.browser.ui.components.PurgeConfirmDialog
+import com.lightning.browser.ui.settings.ProtectedSitesScreen
 import com.lightning.browser.translate.TabTranslationState
 import com.lightning.browser.translate.TranslationManager
 import com.lightning.browser.ui.BrowserStore
@@ -166,7 +169,7 @@ data class DuplicateTabWarning(
 
 enum class LightningScreen {
     HOME, TABS, SAVED_PAGES, RECENTLY_CLOSED, PRINT, PDF_VIEWER, SETTINGS, APPEARANCE, CONTROLS, QUICK_ARC, BROWSING, DNS, PRIVACY, SEARCH_ENGINE, DOWNLOADS, DOWNLOAD_SETTINGS, ABOUT, BOOKMARKS, HISTORY,
-    SITE_PERMISSIONS, BROWSER, STARTUP
+    SITE_PERMISSIONS, PROTECTED_SITES, BROWSER, STARTUP
 }
 
 @Composable
@@ -338,6 +341,7 @@ fun LightningBrowserRoot(
     var fingerprintLock by remember { mutableStateOf(BrowserStore.loadFingerprintLock(context)) }
     var historyAutoClean by remember { mutableStateOf(BrowserStore.loadHistoryAutoClean(context)) }
     var hapticsEnabled by remember { mutableStateOf(BrowserStore.loadHapticFeedback(context)) }
+    val haptics = rememberLightningHaptics()
     var barScrollBehavior by remember { mutableStateOf(BrowserStore.loadBarScrollBehavior(context)) }
     var searchSuggestionSettings by remember { mutableStateOf(BrowserStore.loadSearchSuggestionSettings(context)) }
     var quickArcEnabled by remember { mutableStateOf(BrowserStore.loadQuickArcEnabled(context)) }
@@ -414,6 +418,12 @@ fun LightningBrowserRoot(
     var authError by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf(BrowserStore.loadFingerprintLock(context)) }
     var showClearData by remember { mutableStateOf(false) }
+    var showPurgeDialog by remember { mutableStateOf(false) }
+    val protectedDomains by BrowserStore.protectedDomains.collectAsState()
+
+    LaunchedEffect(Unit) {
+        BrowserStore.initProtectedDomains(context)
+    }
     var showAddPinned by remember { mutableStateOf(false) }
     var pinnedDraft by remember { mutableStateOf("") }
     var duplicateTabWarning by remember { mutableStateOf<DuplicateTabWarning?>(null) }
@@ -682,6 +692,85 @@ fun LightningBrowserRoot(
         history.clear()
         recentSearches.clear()
         showBanner(R.string.privacy_cleared)
+    }
+
+    fun cleanupPrivateTabDownloads(tabId: String) {
+        if (incognito && deletePrivateDownloads) {
+            BrowserStore.removePrivateDownloadsForTab(context, tabId).forEach { rec ->
+                BrowserDownloads.deleteByFileName(context, rec.fileName, rec.relativePath)
+            }
+        }
+    }
+
+    fun purgeAllData() {
+        val keptTabs = mutableListOf<BrowserTab>()
+        val keptWebViews = mutableMapOf<Int, WebView>()
+        val keptNavStates = mutableMapOf<Int, TabNavState>()
+        val keptLoadedUrls = mutableMapOf<Int, String>()
+        val keptThumbnails = mutableMapOf<String, Bitmap>()
+
+        tabs.forEachIndexed { index, tab ->
+            val isProtected = tab.domain.isNotBlank() && BrowserStore.isDomainProtected(tab.domain)
+            if (isProtected) {
+                val newIndex = keptTabs.size
+                keptTabs.add(tab)
+                webViews[index]?.let { keptWebViews[newIndex] = it }
+                navStates[index]?.let { keptNavStates[newIndex] = it }
+                loadedUrls[index]?.let { keptLoadedUrls[newIndex] = it }
+                tabThumbnails[tab.id]?.let { keptThumbnails[tab.id] = it }
+            } else {
+                cleanupPrivateTabDownloads(tab.id)
+                tabThumbnails.remove(tab.id)
+                if (!incognito && !tab.private) {
+                    BrowserStore.deleteTabThumbnail(context, tab.id)
+                }
+                webViews.remove(index)?.let { wv ->
+                    runCatching {
+                        wv.stopLoading()
+                        wv.loadUrl("about:blank")
+                        wv.clearCache(true)
+                        wv.clearHistory()
+                        wv.destroy()
+                    }
+                }
+                navStates.remove(index)
+                loadedUrls.remove(index)
+            }
+        }
+
+        val tabUrls = tabs.mapNotNull { it.url.takeIf { u -> u.isNotBlank() } }
+
+        PurgeManager.purgeData(context, tabUrls) {
+            tabs.clear()
+            webViews.clear()
+            navStates.clear()
+            loadedUrls.clear()
+            tabThumbnails.clear()
+
+            if (keptTabs.isNotEmpty()) {
+                tabs.addAll(keptTabs)
+                webViews.putAll(keptWebViews)
+                navStates.putAll(keptNavStates)
+                loadedUrls.putAll(keptLoadedUrls)
+                tabThumbnails.putAll(keptThumbnails)
+                activeIndex = 0
+                screen = LightningScreen.BROWSER
+            } else {
+                tabs.add(BrowserTab(title = "New tab", domain = "", private = incognito))
+                activeIndex = 0
+                screen = LightningScreen.HOME
+            }
+
+            history.clear()
+            recentSearches.clear()
+            if (!incognito) {
+                BrowserStore.saveTabs(context, tabs.toList())
+                BrowserStore.saveHistory(context, emptyList())
+                BrowserStore.saveRecentSearches(context, emptyList())
+            }
+            haptics.confirm()
+            showBanner(R.string.purge_success_banner)
+        }
     }
 
     fun copyUrl() {
@@ -1015,14 +1104,6 @@ fun LightningBrowserRoot(
         }
     }
 
-    fun cleanupPrivateTabDownloads(tabId: String) {
-        if (incognito && deletePrivateDownloads) {
-            BrowserStore.removePrivateDownloadsForTab(context, tabId).forEach { rec ->
-                BrowserDownloads.deleteByFileName(context, rec.fileName, rec.relativePath)
-            }
-        }
-    }
-
     fun removeTabAt(index: Int) {
         if (index !in tabs.indices) return
         val removed = tabs.removeAt(index)
@@ -1179,7 +1260,7 @@ fun LightningBrowserRoot(
             LightningScreen.SETTINGS, LightningScreen.BOOKMARKS, LightningScreen.HISTORY -> {
                 navigateBack(LightningScreen.HOME)
             }
-            LightningScreen.SITE_PERMISSIONS -> navigateBack(LightningScreen.PRIVACY)
+            LightningScreen.SITE_PERMISSIONS, LightningScreen.PROTECTED_SITES -> navigateBack(LightningScreen.PRIVACY)
             LightningScreen.QUICK_ARC -> navigateBack(LightningScreen.CONTROLS)
             LightningScreen.SAVED_PAGES, LightningScreen.RECENTLY_CLOSED -> navigateBack(LightningScreen.TABS)
             LightningScreen.PRINT -> {
@@ -1480,6 +1561,7 @@ fun LightningBrowserRoot(
                             activeIndex = it
                             screen = LightningScreen.BROWSER
                         },
+                        onPurge = { showPurgeDialog = true },
                     )
                     LightningScreen.SAVED_PAGES -> SavedPagesScreen(
                         onOpenPage = { title, uri -> openSavedPage(title, uri) },
@@ -1831,14 +1913,19 @@ fun LightningBrowserRoot(
                         fingerprintLock = fingerprintLock,
                         clipboardPromptEnabled = clipboardPromptEnabled,
                         historyAutoClean = historyAutoClean,
+                        protectedCount = protectedDomains.size,
                         onAdBlockingChange = { adBlocking = it },
                         onFingerprintChange = { fingerprintLock = it },
                         onClipboardPromptChange = { clipboardPromptEnabled = it },
                         onHistoryAutoCleanChange = { historyAutoClean = it },
                         onOpenDns = { navigateTo(LightningScreen.DNS) },
                         onOpenSitePermissions = { navigateTo(LightningScreen.SITE_PERMISSIONS) },
-                        onClearData = { showClearData = true },
+                        onOpenProtectedSites = { navigateTo(LightningScreen.PROTECTED_SITES) },
+                        onClearData = { showPurgeDialog = true },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
+                    )
+                    LightningScreen.PROTECTED_SITES -> ProtectedSitesScreen(
+                        onBack = { navigateBack(LightningScreen.PRIVACY) },
                     )
                     LightningScreen.SITE_PERMISSIONS -> SitePermissionsScreen(
                         onBack = { navigateBack(LightningScreen.PRIVACY) },
@@ -2008,7 +2095,6 @@ fun LightningBrowserRoot(
             }
             if (showClearData) {
                 val colors = LightningTheme.colors
-                val haptics = rememberLightningHaptics()
                 AlertDialog(
                     onDismissRequest = { showClearData = false },
                     title = {
@@ -2037,6 +2123,17 @@ fun LightningBrowserRoot(
                         }) {
                             Text(stringResource(R.string.privacy_clear), color = colors.primary)
                         }
+                    },
+                )
+            }
+            if (showPurgeDialog) {
+                PurgeConfirmDialog(
+                    protectedCount = protectedDomains.size,
+                    onDismiss = { showPurgeDialog = false },
+                    onConfirm = {
+                        haptics.reject()
+                        showPurgeDialog = false
+                        purgeAllData()
                     },
                 )
             }

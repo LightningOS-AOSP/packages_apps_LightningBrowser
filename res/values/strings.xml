@@ -163,6 +163,31 @@
     <string name="privacy_clear_confirm_body">This erases cookies, cached pages, site data, browsing history and recent searches.</string>
     <string name="privacy_clear">Clear</string>
     <string name="privacy_cleared">Browsing data cleared</string>
+
+    <string name="purge_title">Purge</string>
+    <string name="purge_button">Purge tabs and data</string>
+    <string name="purge_confirm_title">Purge browsing data?</string>
+    <string name="purge_confirm_body">This will close all open tabs, clear cache, and remove cookies.</string>
+    <string name="purge_confirm_protected_one">1 protected site will stay logged in.</string>
+    <string name="purge_confirm_protected_info">%1$d protected sites will stay logged in.</string>
+    <string name="purge_confirm_none_protected">No sites are protected. All logins will be removed.</string>
+    <string name="purge_confirm_action">Purge data</string>
+    <string name="purge_success_banner">Tabs and browsing data purged. Protected logins kept.</string>
+
+    <string name="privacy_protected_sites">Protected sites</string>
+    <string name="privacy_protected_sites_one">1 site keeps logins during data purge</string>
+    <string name="privacy_protected_sites_summary">%1$d sites keep logins during data purge</string>
+    <string name="privacy_protected_sites_empty_summary">No sites protected from data purge</string>
+    <string name="protected_sites_hero_title">Protected sites keep logins</string>
+    <string name="protected_sites_hero_subtitle">Cookies for these sites stay saved when you purge tabs and browsing data.</string>
+    <string name="protected_sites_empty">No protected sites yet. Add sites here to keep your logins safe during data purge.</string>
+    <string name="protected_sites_add">Protect a site</string>
+    <string name="protected_sites_add_hint">example.com</string>
+    <string name="protected_sites_add_title">Protect a site</string>
+    <string name="protected_sites_add_action">Protect site</string>
+    <string name="protected_sites_clear_all">Clear all</string>
+    <string name="protected_sites_clear_confirm">Remove all protected sites?</string>
+    <string name="protected_sites_clear_confirm_body">All protected sites will be removed. Future data purges will log out of all sites.</string>
     <string name="privacy_auto_clean_history">Auto clean history</string>
     <string name="privacy_auto_clean_history_summary">Automatically remove browsing history after a set time or on exit</string>
     <string name="history_clean_never">Never</string>
