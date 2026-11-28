@@ -359,7 +359,6 @@ fun BrowserScreen(
     readingTimeEnabled: Boolean = false,
     clipboardPromptEnabled: Boolean = true,
     waybackEnabled: Boolean = true,
-    hdrPlaybackEnabled: Boolean = true,
     inPictureInPicture: Boolean = false,
     onVideoStateChanged: (playing: Boolean, width: Int, height: Int) -> Unit = { _, _, _ -> },
     scrollingScreenshotEnabled: Boolean = true,
@@ -877,7 +876,6 @@ fun BrowserScreen(
                             onDnsResolved = onDnsResolved,
                             onPrintRequest = onPrintRequest,
                             onMailtoPrompt = { uri -> mailtoPromptUri = uri },
-                            hdrPlaybackEnabled = hdrPlaybackEnabled,
                             onVideoStateChanged = onVideoStateChanged,
                             scrollingScreenshotEnabled = scrollingScreenshotEnabled,
                             screenshotTrigger = screenshotTrigger,
@@ -2082,7 +2080,6 @@ private fun BrowserPage(
     onHttpError: (String, Int) -> Unit,
     onPrintRequest: () -> Unit,
     onMailtoPrompt: (Uri) -> Unit,
-    hdrPlaybackEnabled: Boolean,
     onVideoStateChanged: (Boolean, Int, Int) -> Unit,
     scrollingScreenshotEnabled: Boolean,
     screenshotTrigger: BrowserStore.ScreenshotTrigger,
@@ -2183,9 +2180,7 @@ private fun BrowserPage(
                 }
                 config.defaultUserAgent = settings.userAgentString
                 applyDesktopMode(this, config, tab.desktopMode)
-                val fullscreen = FullscreenVideo(context).apply {
-                    this.hdrEnabled = hdrPlaybackEnabled
-                }
+                val fullscreen = FullscreenVideo(context)
                 config.fullscreen = fullscreen
                 config.youtubeAdScript = YoutubeAdBlock.syncScript(this, adBlocking, null)
                 addJavascriptInterface(
@@ -2633,7 +2628,6 @@ private fun BrowserPage(
                 config.onScrollingScreenshot = onTriggerScrollingScreenshot
                 config.onOpenMedia = onOpenMedia
                 config.onVideoStateChanged = onVideoStateChanged
-                config.fullscreen?.hdrEnabled = hdrPlaybackEnabled
                 (wv as? ScrollingGestureWebView)?.updateSystemGestureExclusion()
                 if (desktopChanged) {
                     applyDesktopMode(wv, config, tab.desktopMode)
@@ -3794,6 +3788,12 @@ private class ScrollingGestureWebView(context: Context) : WebView(context) {
 
     private var lastTriggerAt = 0L
 
+    private var singleTouchTracking = false
+    private var singleTouchStartY = 0f
+    private var singleTouchLastY = 0f
+    private var singleTouchLastScrollY = 0
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateSystemGestureExclusion()
@@ -3816,6 +3816,34 @@ private class ScrollingGestureWebView(context: Context) : WebView(context) {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val cfg = tag as? WebConfig
         if (cfg == null || !cfg.isActive) return false
+
+        if (ev.pointerCount == 1) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    singleTouchTracking = true
+                    singleTouchStartY = ev.y
+                    singleTouchLastY = ev.y
+                    singleTouchLastScrollY = scrollY
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (singleTouchTracking) {
+                        val currentScrollY = scrollY
+                        val dy = ev.y - singleTouchLastY
+                        val totalDown = ev.y - singleTouchStartY
+                        if (currentScrollY == singleTouchLastScrollY && dy > 0f && totalDown > touchSlop) {
+                            cfg.onScrolled(currentScrollY, -(dy.toInt().coerceAtLeast(1)))
+                        }
+                        singleTouchLastY = ev.y
+                        singleTouchLastScrollY = currentScrollY
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    singleTouchTracking = false
+                }
+            }
+        } else {
+            singleTouchTracking = false
+        }
 
         val trigger = cfg.screenshotTrigger
         if (cfg.scrollingScreenshotEnabled && trigger != BrowserStore.ScreenshotTrigger.TILE) {

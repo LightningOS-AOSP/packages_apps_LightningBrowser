@@ -378,7 +378,6 @@ fun LightningBrowserRoot(
     var waybackEnabled by remember { mutableStateOf(BrowserStore.loadWaybackEnabled(context)) }
     var duplicateTabWarningEnabled by remember { mutableStateOf(BrowserStore.loadDuplicateTabWarningEnabled(context)) }
     var recentlyClosedEnabled by remember { mutableStateOf(BrowserStore.loadRecentlyClosedEnabled(context)) }
-    var hdrPlaybackEnabled by remember { mutableStateOf(BrowserStore.loadHdrPlaybackEnabled(context)) }
     var autoCloseInactiveEnabled by remember { mutableStateOf(BrowserStore.loadAutoCloseInactiveEnabled(context)) }
     var autoCloseInactiveDays by remember { mutableStateOf(BrowserStore.loadAutoCloseInactiveDays(context)) }
     var downloadFolder by remember { mutableStateOf(BrowserStore.loadDownloadFolder(context)) }
@@ -635,9 +634,6 @@ fun LightningBrowserRoot(
     }
     LaunchedEffect(waybackEnabled) {
         if (!incognito) BrowserStore.saveWaybackEnabled(context, waybackEnabled)
-    }
-    LaunchedEffect(hdrPlaybackEnabled) {
-        if (!incognito) BrowserStore.saveHdrPlaybackEnabled(context, hdrPlaybackEnabled)
     }
     LaunchedEffect(duplicateTabWarningEnabled) {
         if (!incognito) BrowserStore.saveDuplicateTabWarningEnabled(context, duplicateTabWarningEnabled)
@@ -1739,7 +1735,6 @@ fun LightningBrowserRoot(
                         readingTimeEnabled = readingTimeEnabled,
                         clipboardPromptEnabled = clipboardPromptEnabled,
                         waybackEnabled = waybackEnabled,
-                        hdrPlaybackEnabled = hdrPlaybackEnabled,
                         inPictureInPicture = inPictureInPicture,
                         onVideoStateChanged = { playing, w, h ->
                             hasActiveWebVideo = playing
@@ -2230,13 +2225,11 @@ fun LightningBrowserRoot(
                         duplicateTabWarningEnabled = duplicateTabWarningEnabled,
                         recentlyClosedEnabled = recentlyClosedEnabled,
                         waybackEnabled = waybackEnabled,
-                        hdrPlaybackEnabled = hdrPlaybackEnabled,
                         autoCloseInactiveEnabled = autoCloseInactiveEnabled,
                         autoCloseInactiveDays = autoCloseInactiveDays,
                         onDuplicateTabWarningChange = { duplicateTabWarningEnabled = it },
                         onRecentlyClosedChange = { recentlyClosedEnabled = it },
                         onWaybackChange = { waybackEnabled = it },
-                        onHdrPlaybackChange = { hdrPlaybackEnabled = it },
                         onAutoCloseInactiveChange = { autoCloseInactiveEnabled = it },
                         onAutoCloseInactiveDaysChange = { autoCloseInactiveDays = it },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
@@ -2676,9 +2669,7 @@ fun LightningBrowserRoot(
                 BackHandler(enabled = true) { activeMediaRequest = null }
                 Media3PlayerOverlay(
                     request = req,
-                    hdrEnabled = hdrPlaybackEnabled,
                     inPictureInPicture = inPictureInPicture,
-                    onHdrToggle = { hdrPlaybackEnabled = it },
                     onEnterPip = { (context as? com.lightning.browser.MainActivity)?.requestPictureInPicture() },
                     onPlaybackStateChange = onVideoStateChanged,
                     onDismiss = { activeMediaRequest = null },

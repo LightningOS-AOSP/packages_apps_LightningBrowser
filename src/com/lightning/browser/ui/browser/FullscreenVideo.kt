@@ -47,7 +47,6 @@ class FullscreenVideo(private val context: Context) {
     private var callback: WebChromeClient.CustomViewCallback? = null
     private var container: FrameLayout? = null
     private var previousOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-    var hdrEnabled: Boolean = true
 
     fun show(view: View, viewCallback: WebChromeClient.CustomViewCallback) {
         val activity = findActivity()

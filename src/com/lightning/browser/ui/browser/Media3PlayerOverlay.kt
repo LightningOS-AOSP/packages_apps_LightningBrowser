@@ -67,9 +67,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 fun Media3PlayerOverlay(
     request: Media3Request,
-    hdrEnabled: Boolean = true,
     inPictureInPicture: Boolean = false,
-    onHdrToggle: (Boolean) -> Unit = {},
     onEnterPip: () -> Unit = {},
     onPlaybackStateChange: (isPlaying: Boolean, aspectWidth: Int, aspectHeight: Int) -> Unit = { _, _, _ -> },
     onDismiss: () -> Unit,
@@ -77,7 +75,7 @@ fun Media3PlayerOverlay(
 ) {
     val context = LocalContext.current
 
-    val trackSelector = remember(hdrEnabled) {
+    val trackSelector = remember {
         DefaultTrackSelector(context).apply {
             setParameters(
                 buildUponParameters()
@@ -204,19 +202,6 @@ fun Media3PlayerOverlay(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.size(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (hdrEnabled) Color.White.copy(alpha = 0.88f) else Color.Black.copy(alpha = 0.55f),
-                    onClick = { onHdrToggle(!hdrEnabled) },
-                ) {
-                    Text(
-                        text = stringResource(R.string.media_hdr),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (hdrEnabled) Color.Black else Color.White,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
                 Spacer(Modifier.size(8.dp))
                 Surface(
                     shape = CircleShape,
