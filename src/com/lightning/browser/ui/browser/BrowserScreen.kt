@@ -2711,7 +2711,7 @@ private fun BrowserPage(
             }).also { wv ->
                 TranslationManager.attachTabWebView(tab.id, wv)
                 (wv.parent as? ViewGroup)?.removeView(wv)
-                wv.visibility = if (isVisibleLayer) View.VISIBLE else View.INVISIBLE
+                wv.visibility = if (isVisibleLayer) View.VISIBLE else View.GONE
                 if (isActive) wv.onResume() else if (!isVisibleLayer) wv.onPause()
             }
         },
@@ -2732,7 +2732,7 @@ private fun BrowserPage(
                 wv.resources.updateConfiguration(updatedConfig, wv.resources.displayMetrics)
                 wv.dispatchConfigurationChanged(updatedConfig)
             }
-            val targetVis = if (isVisibleLayer) View.VISIBLE else View.INVISIBLE
+            val targetVis = if (isVisibleLayer) View.VISIBLE else View.GONE
             if (wv.visibility != targetVis) {
                 wv.visibility = targetVis
                 if (targetVis == View.VISIBLE) {

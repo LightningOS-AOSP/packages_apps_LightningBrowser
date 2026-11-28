@@ -184,6 +184,12 @@ enum class LightningScreen {
     SITE_PERMISSIONS, PROTECTED_SITES, BROWSER, STARTUP
 }
 
+private fun destroyWebView(wv: WebView?) {
+    if (wv == null) return
+    (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+    runCatching { wv.destroy() }
+}
+
 @Composable
 fun LightningBrowserRoot(
     incognito: Boolean = false,
@@ -570,7 +576,7 @@ fun LightningBrowserRoot(
                 if (tabs[i].private) {
                     val removed = tabs.removeAt(i)
                     tabThumbnails.remove(removed.id)
-                    webViews.remove(i)?.destroy()
+                    destroyWebView(webViews.remove(i))
                     navStates.remove(i)
                     loadedUrls.remove(i)
                     for (j in i until tabs.size) {
@@ -775,7 +781,7 @@ fun LightningBrowserRoot(
                 recordClosedTab(removed)
                 tabThumbnails.remove(removed.id)
                 BrowserStore.deleteTabThumbnail(context, removed.id)
-                webViews.remove(i)?.destroy()
+                destroyWebView(webViews.remove(i))
                 navStates.remove(i)
                 loadedUrls.remove(i)
                 for (j in i until tabs.size) {
@@ -921,7 +927,7 @@ fun LightningBrowserRoot(
                         wv.loadUrl("about:blank")
                         wv.clearCache(true)
                         wv.clearHistory()
-                        wv.destroy()
+                        destroyWebView(wv)
                     }
                 }
                 navStates.remove(index)
@@ -1316,7 +1322,7 @@ fun LightningBrowserRoot(
         if (!incognito && !removed.private) {
             BrowserStore.deleteTabThumbnail(context, removed.id)
         }
-        webViews.remove(index)?.destroy()
+        destroyWebView(webViews.remove(index))
         navStates.remove(index)
         loadedUrls.remove(index)
         for (i in index until tabs.size) {
@@ -1943,7 +1949,7 @@ fun LightningBrowserRoot(
                                 if (!incognito && !removed.private) {
                                     BrowserStore.deleteTabThumbnail(context, removed.id)
                                 }
-                                webViews.remove(index)?.destroy()
+                                destroyWebView(webViews.remove(index))
                                 navStates.remove(index)
                                 loadedUrls.remove(index)
                                 for (i in index until tabs.size) {
@@ -1970,7 +1976,7 @@ fun LightningBrowserRoot(
                                 tabs.forEach { recordClosedTab(it) }
                                 tabs.clear()
                                 tabThumbnails.clear()
-                                webViews.values.forEach { runCatching { it.destroy() } }
+                                webViews.values.forEach { destroyWebView(it) }
                                 webViews.clear()
                                 navStates.clear()
                                 loadedUrls.clear()
@@ -1982,7 +1988,7 @@ fun LightningBrowserRoot(
                                         recordClosedTab(removed)
                                         tabThumbnails.remove(removed.id)
                                         BrowserStore.deleteTabThumbnail(context, removed.id)
-                                        webViews.remove(i)?.destroy()
+                                        destroyWebView(webViews.remove(i))
                                         navStates.remove(i)
                                         loadedUrls.remove(i)
                                         for (j in i until tabs.size) {
@@ -2015,7 +2021,7 @@ fun LightningBrowserRoot(
                             if (index in tabs.indices) {
                                 val removed = tabs.removeAt(index)
                                 tabThumbnails.remove(removed.id)
-                                webViews.remove(index)?.destroy()
+                                destroyWebView(webViews.remove(index))
                                 navStates.remove(index)
                                 loadedUrls.remove(index)
                                 for (i in index until tabs.size) {
@@ -2036,7 +2042,7 @@ fun LightningBrowserRoot(
                                 if (tabs[i].private) {
                                     val removed = tabs.removeAt(i)
                                     tabThumbnails.remove(removed.id)
-                                    webViews.remove(i)?.destroy()
+                                    destroyWebView(webViews.remove(i))
                                     navStates.remove(i)
                                     loadedUrls.remove(i)
                                     for (j in i until tabs.size) {
