@@ -395,6 +395,8 @@ fun BrowserScreen(
     val progress = remember { mutableStateMapOf<Int, Int>() }
     val readingTimes = remember { mutableStateMapOf<String, ReadingTime?>() }
     val favicons = remember { mutableStateMapOf<Int, Bitmap?>() }
+    val rendererGeneration = remember { mutableStateMapOf<String, Int>() }
+    val lastRendererCrashAt = remember { mutableMapOf<String, Long>() }
     val scrollAccumulator = remember { intArrayOf(0) }
     val lastToggle = remember { longArrayOf(0L) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -810,7 +812,7 @@ fun BrowserScreen(
                 val shouldMount = tab.url.isNotEmpty() && (!isEditing || webViews[idx] != null) &&
                     (isVisibleLayer || webViews[idx] != null)
                 if (shouldMount) {
-                    key(tab.id) {
+                    key(tab.id, rendererGeneration[tab.id] ?: 0) {
                         val layerZ = when {
                             isActive -> 1f
                             isOutgoing -> 0.5f
@@ -910,6 +912,19 @@ fun BrowserScreen(
                             onWebViewSwipe = { if (isActive) onWebViewSwipe() },
                             onFavicon = { bmp ->
                                 favicons[idx] = bmp?.let { capFaviconBitmap(it) }
+                            },
+                            onRendererGone = {
+                                val now = android.os.SystemClock.uptimeMillis()
+                                val prevCrash = lastRendererCrashAt[tab.id] ?: 0L
+                                lastRendererCrashAt[tab.id] = now
+                                if (now - prevCrash < 10_000L) {
+                                    loadedUrls[idx] = tab.url
+                                } else {
+                                    loadedUrls.remove(idx)
+                                    if (isActive) onShowMessage(context.getString(R.string.webview_crashed_reloading))
+                                }
+                                webViews.remove(idx)
+                                rendererGeneration[tab.id] = (rendererGeneration[tab.id] ?: 0) + 1
                             },
                             inPictureInPicture = inPictureInPicture,
                             onHttpError = { failedUrl, statusCode ->
@@ -2162,6 +2177,7 @@ private fun BrowserPage(
     onWebViewTouch: () -> Unit = {},
     onWebViewSwipe: () -> Unit = {},
     onFavicon: (Bitmap?) -> Unit = {},
+    onRendererGone: () -> Unit = {},
     inPictureInPicture: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -2646,6 +2662,17 @@ private fun BrowserPage(
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
                             TranslationManager.detectPageLanguage(context, config.tab.id)
                         }
+                    }
+
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: android.webkit.RenderProcessGoneDetail?,
+                    ): Boolean {
+                        val wv = view ?: return false
+                        (wv.parent as? ViewGroup)?.removeView(wv)
+                        runCatching { wv.destroy() }
+                        onRendererGone()
+                        return true
                     }
                 }
             }.also {
