@@ -380,7 +380,7 @@ private fun RecentRow(
     val colors = LightningTheme.colors
     val tone = colors.tone(index)
     Surface(
-        onClick = { onOpenSite(page.domain) },
+        onClick = { onOpenSite(page.url.ifBlank { page.domain }) },
         shape = shape,
         color = colors.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),

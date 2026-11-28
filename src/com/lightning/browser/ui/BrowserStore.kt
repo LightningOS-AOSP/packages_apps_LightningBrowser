@@ -149,6 +149,7 @@ object BrowserStore {
                         icon = siteIcon(domain),
                         tone = siteTone(domain),
                         timestamp = entry.optLong("timestamp", 0L),
+                        url = entry.optString("url", ""),
                     ))
                 }
             }
@@ -175,7 +176,8 @@ object BrowserStore {
             array.put(JSONObject()
                 .put("title", item.title)
                 .put("domain", item.domain)
-                .put("timestamp", item.timestamp))
+                .put("timestamp", item.timestamp)
+                .put("url", item.url))
         }
         prefs(context)
             .edit()

@@ -638,15 +638,6 @@ fun LightningBrowserRoot(
     }
     LaunchedEffect(hdrPlaybackEnabled) {
         if (!incognito) BrowserStore.saveHdrPlaybackEnabled(context, hdrPlaybackEnabled)
-        val window = (context as? Activity)?.window ?: return@LaunchedEffect
-        window.colorMode = if (hdrPlaybackEnabled) {
-            android.content.pm.ActivityInfo.COLOR_MODE_HDR
-        } else {
-            android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            window.desiredHdrHeadroom = if (hdrPlaybackEnabled) 0f else 1.0f
-        }
     }
     LaunchedEffect(duplicateTabWarningEnabled) {
         if (!incognito) BrowserStore.saveDuplicateTabWarningEnabled(context, duplicateTabWarningEnabled)
@@ -832,17 +823,17 @@ fun LightningBrowserRoot(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    fun recordVisit(title: String, domain: String) {
+    fun recordVisit(title: String, domain: String, url: String = "") {
         if (incognito || tabs.getOrNull(activeIndex)?.private == true || domain.isBlank()) return
         pruneExpiredHistory()
         val now = System.currentTimeMillis()
         history.firstOrNull()?.let { first ->
             if (first.domain == domain && now - first.timestamp < 5 * 60_000L) {
-                history[0] = first.copy(title = title, timestamp = now)
+                history[0] = first.copy(title = title, url = url.ifBlank { first.url }, timestamp = now)
                 return
             }
         }
-        history.add(0, HistoryEntry(title, domain, siteIcon(domain), siteTone(domain), now))
+        history.add(0, HistoryEntry(title, domain, siteIcon(domain), siteTone(domain), now, url))
     }
 
     fun recordSearch(term: String) {
@@ -1197,7 +1188,7 @@ fun LightningBrowserRoot(
     val recentPages = history
         .distinctBy { it.domain }
         .take(3)
-        .map { RecentPage(it.title, it.domain, it.icon, it.tone) }
+        .map { RecentPage(it.title, it.domain, it.icon, it.tone, it.url) }
 
     fun normalizeHostForDup(rawHost: String): String {
         var host = rawHost.lowercase()
@@ -1673,8 +1664,8 @@ fun LightningBrowserRoot(
                             }
                         },
                         onUpdateTab = { index, tab -> if (index in tabs.indices) tabs[index] = tab },
-                        onRecordVisit = { title, domain ->
-                            recordVisit(title, domain)
+                        onRecordVisit = { title, domain, url ->
+                            recordVisit(title, domain, url)
                             webViews[activeIndex]?.postDelayed({
                                 if (screen == LightningScreen.BROWSER) {
                                     captureTabThumbnail(activeIndex)

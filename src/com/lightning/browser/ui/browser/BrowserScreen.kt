@@ -342,7 +342,7 @@ fun BrowserScreen(
     suggestionSettings: BrowserStore.SearchSuggestionSettings = BrowserStore.SearchSuggestionSettings(),
     onSwitchTab: (Int) -> Unit = {},
     onUpdateTab: (Int, BrowserTab) -> Unit,
-    onRecordVisit: (String, String) -> Unit = { _, _ -> },
+    onRecordVisit: (String, String, String) -> Unit = { _, _, _ -> },
     onSearchSubmitted: (String) -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenInNewTab: (String) -> Unit = {},
@@ -864,7 +864,7 @@ fun BrowserScreen(
                                 val resolvedDomain = if (isLocal) current.domain else domain
                                 val resolvedTitle = if (isLocal && title.isBlank()) current.title else title
                                 onUpdateTab(idx, current.copy(title = resolvedTitle, domain = resolvedDomain, url = url))
-                                if (!current.private && !isLocal) onRecordVisit(title, domain)
+                                if (!current.private && !isLocal) onRecordVisit(title, domain, url)
                             },
                             onDownload = ::startDownload,
                             onDownloadStart = ::showDownloadStarted,

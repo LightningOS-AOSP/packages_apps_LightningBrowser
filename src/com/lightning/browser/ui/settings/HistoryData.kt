@@ -14,6 +14,7 @@ data class HistoryEntry(
     val icon: ImageVector,
     val tone: ChipTone,
     val timestamp: Long,
+    val url: String = "",
 ) {
     @get:StringRes
     val groupRes: Int get() = groupFor(timestamp)
