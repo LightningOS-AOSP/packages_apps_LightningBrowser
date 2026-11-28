@@ -745,7 +745,7 @@ object BrowserDownloads {
                         "${context.packageName}.fileprovider",
                         file,
                     )
-                }.getOrNull() ?: Uri.fromFile(file)
+                }.getOrNull() ?: return null
                 return uri to mime
             }
         }
