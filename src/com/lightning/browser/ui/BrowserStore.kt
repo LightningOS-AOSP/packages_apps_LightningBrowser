@@ -45,6 +45,8 @@ object BrowserStore {
     private const val KEY_FINGERPRINT = "fingerprint_lock"
     private const val KEY_PRIVATE_TABS_ENABLED = "private_tabs_enabled"
     private const val KEY_PRIVATE_TAB_LOCK_IMMEDIATE = "private_tab_lock_immediate"
+    private const val KEY_SCROLLING_SCREENSHOT_ENABLED = "scrolling_screenshot_enabled"
+    private const val KEY_SCREENSHOT_TRIGGER = "scrolling_screenshot_trigger"
     private const val KEY_TABS = "open_tabs"
     private const val KEY_ACTIVE_TAB = "active_tab_index"
     private const val KEY_STARTUP = "startup_behavior"
@@ -328,6 +330,30 @@ object BrowserStore {
 
     fun saveFingerprintLock(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_FINGERPRINT, value).apply()
+    }
+
+    enum class ScreenshotTrigger {
+        THREE_FINGER_DOWN,
+        THREE_FINGER_UP,
+        TWO_FINGER_DOUBLE_TAP,
+        TILE,
+    }
+
+    fun loadScrollingScreenshotEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SCROLLING_SCREENSHOT_ENABLED, true)
+
+    fun saveScrollingScreenshotEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SCROLLING_SCREENSHOT_ENABLED, value).apply()
+    }
+
+    fun loadScreenshotTrigger(context: Context): ScreenshotTrigger {
+        val raw = prefs(context).getString(KEY_SCREENSHOT_TRIGGER, null)
+        return ScreenshotTrigger.entries.firstOrNull { it.name == raw }
+            ?: ScreenshotTrigger.THREE_FINGER_DOWN
+    }
+
+    fun saveScreenshotTrigger(context: Context, trigger: ScreenshotTrigger) {
+        prefs(context).edit().putString(KEY_SCREENSHOT_TRIGGER, trigger.name).apply()
     }
 
     fun loadPrivateTabsEnabled(context: Context): Boolean =

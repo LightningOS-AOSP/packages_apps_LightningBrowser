@@ -399,6 +399,23 @@
     <string name="toolbar_behavior_top_always_desc">Keep top search bar visible while hiding bottom bar on scroll</string>
     <string name="toolbar_behavior_bottom_always">Bottom bar always visible</string>
     <string name="toolbar_behavior_bottom_always_desc">Keep bottom bar visible while hiding top search bar on scroll</string>
+
+    <string name="controls_scrolling_screenshot">Full page scrolling screenshot</string>
+    <string name="controls_scrolling_screenshot_summary">Capture the entire webpage from top to bottom</string>
+    <string name="controls_screenshot_trigger_title">Screenshot trigger</string>
+    <string name="controls_screenshot_trigger_summary">Choose a gesture or menu tile to capture full pages</string>
+    <string name="screenshot_trigger_three_down">Three finger swipe down</string>
+    <string name="screenshot_trigger_three_down_desc">Swipe down with three fingers to override system gesture</string>
+    <string name="screenshot_trigger_three_up">Three finger swipe up</string>
+    <string name="screenshot_trigger_three_up_desc">Swipe up with three fingers to capture the full page</string>
+    <string name="screenshot_trigger_two_double_tap">Two finger double tap</string>
+    <string name="screenshot_trigger_two_double_tap_desc">Double tap anywhere on the page with two fingers</string>
+    <string name="screenshot_trigger_tile">Three dot menu tile</string>
+    <string name="screenshot_trigger_tile_desc">Show a Full screenshot tile in the webpage menu</string>
+    <string name="menu_scrolling_screenshot">Full screenshot</string>
+    <string name="screenshot_capturing">Capturing full page screenshot...</string>
+    <string name="screenshot_saved">Saved scrolling screenshot: %1$s</string>
+    <string name="screenshot_failed">Could not capture scrolling screenshot</string>
     <string name="appearance_tab_previews">Live tab previews</string>
     <string name="appearance_tab_previews_summary">Show page thumbnails on cards in All tabs</string>
     <string name="appearance_reading_time">Reading time estimate</string>

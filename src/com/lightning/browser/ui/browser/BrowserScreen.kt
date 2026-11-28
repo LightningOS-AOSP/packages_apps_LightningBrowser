@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -353,6 +354,9 @@ fun BrowserScreen(
     readingTimeEnabled: Boolean = false,
     clipboardPromptEnabled: Boolean = true,
     waybackEnabled: Boolean = true,
+    scrollingScreenshotEnabled: Boolean = true,
+    screenshotTrigger: BrowserStore.ScreenshotTrigger = BrowserStore.ScreenshotTrigger.THREE_FINGER_DOWN,
+    onTriggerScrollingScreenshot: () -> Unit = {},
     onDownloadSaved: (fileName: String, relativePath: String) -> Unit = { _, _ -> },
     onShowMessage: (String) -> Unit = {},
     onOpenPdf: (url: String, userAgent: String?, title: String) -> Unit = { _, _, _ -> },
@@ -800,6 +804,7 @@ fun BrowserScreen(
                             },
                             onScrolled = { scrollY, delta ->
                                 if (!isActive) return@BrowserPage
+                                if ((webViews[idx]?.tag as? WebConfig)?.isCapturingScreenshot == true) return@BrowserPage
                                 if (barScrollBehavior == BrowserStore.BarScrollBehavior.ALWAYS_VISIBLE) return@BrowserPage
                                 val now = System.currentTimeMillis()
                                 if (now - lastToggle[0] > CHROME_SETTLE_MS && delta != 0) {
@@ -863,6 +868,9 @@ fun BrowserScreen(
                             onDnsResolved = onDnsResolved,
                             onPrintRequest = onPrintRequest,
                             onMailtoPrompt = { uri -> mailtoPromptUri = uri },
+                            scrollingScreenshotEnabled = scrollingScreenshotEnabled,
+                            screenshotTrigger = screenshotTrigger,
+                            onTriggerScrollingScreenshot = onTriggerScrollingScreenshot,
                             onHttpError = { failedUrl, statusCode ->
                                 if (waybackEnabled && isActive && statusCode in listOf(404, 410, 502, 504)) {
                                     WaybackResolver.checkAvailability(failedUrl) { result ->
@@ -2061,6 +2069,9 @@ private fun BrowserPage(
     onHttpError: (String, Int) -> Unit,
     onPrintRequest: () -> Unit,
     onMailtoPrompt: (Uri) -> Unit,
+    scrollingScreenshotEnabled: Boolean,
+    screenshotTrigger: BrowserStore.ScreenshotTrigger,
+    onTriggerScrollingScreenshot: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LightningTheme.colors
@@ -2078,7 +2089,7 @@ private fun BrowserPage(
             val webContext = android.view.ContextThemeWrapper(context, 0).apply {
                 applyOverrideConfiguration(overrideConfig)
             }
-            (webViews[index] ?: WebView(webContext).apply {
+            (webViews[index] ?: ScrollingGestureWebView(webContext).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2086,8 +2097,12 @@ private fun BrowserPage(
                 val config = WebConfig(tab, adBlocking, dnsEndpoint, bypassTrusted).apply {
                     this.isActive = isActive
                     this.readingTimeEnabled = readingTimeEnabled
+                    this.scrollingScreenshotEnabled = scrollingScreenshotEnabled
+                    this.screenshotTrigger = screenshotTrigger
+                    this.onScrollingScreenshot = onTriggerScrollingScreenshot
                 }
                 tag = config
+                updateSystemGestureExclusion()
                 setOnTouchListener { _, _ -> !config.isActive }
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
@@ -2100,11 +2115,11 @@ private fun BrowserPage(
                 settings.loadWithOverviewMode = true
                 @Suppress("DEPRECATION")
                 settings.setSaveFormData(false)
+                CookieManager.getInstance().setAcceptCookie(true)
                 if (tab.private) {
                     settings.cacheMode = WebSettings.LOAD_NO_CACHE
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 } else {
-                    CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 }
                 setBackgroundColor(android.graphics.Color.WHITE)
@@ -2560,6 +2575,10 @@ private fun BrowserPage(
                 config.onHttpError = onHttpError
                 config.onPrintRequest = onPrintRequest
                 config.onMailtoPrompt = onMailtoPrompt
+                config.scrollingScreenshotEnabled = scrollingScreenshotEnabled
+                config.screenshotTrigger = screenshotTrigger
+                config.onScrollingScreenshot = onTriggerScrollingScreenshot
+                (wv as? ScrollingGestureWebView)?.updateSystemGestureExclusion()
                 if (desktopChanged) {
                     applyDesktopMode(wv, config, tab.desktopMode)
                     if (tab.url.isNotEmpty()) {
@@ -3649,5 +3668,133 @@ private fun TranslateLanguageDialog(
                 }
             }
         }
+    }
+}
+
+private class ScrollingGestureWebView(context: Context) : WebView(context) {
+    private var threeFingerActive = false
+    private var gestureTriggered = false
+    private var threeFingerStartY = 0f
+
+    private var twoFingerCandidate = false
+    private var twoFingerDownTime = 0L
+    private var twoFingerStartY = 0f
+    private var lastTwoFingerTapTime = 0L
+
+    private var lastTriggerAt = 0L
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateSystemGestureExclusion()
+    }
+
+    fun updateSystemGestureExclusion() {
+        systemGestureExclusionRects = emptyList()
+    }
+
+    private fun fireTrigger(ev: MotionEvent, cfg: WebConfig) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastTriggerAt < 1500L) return
+        lastTriggerAt = now
+        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        cfg.onScrollingScreenshot()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val cfg = tag as? WebConfig
+        if (cfg == null || !cfg.isActive) return false
+
+        val trigger = cfg.screenshotTrigger
+        if (cfg.scrollingScreenshotEnabled && trigger != BrowserStore.ScreenshotTrigger.TILE) {
+            if (ev.pointerCount >= 2) {
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            when (trigger) {
+                BrowserStore.ScreenshotTrigger.THREE_FINGER_DOWN,
+                BrowserStore.ScreenshotTrigger.THREE_FINGER_UP -> {
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            threeFingerActive = false
+                            gestureTriggered = false
+                        }
+                        MotionEvent.ACTION_POINTER_DOWN -> {
+                            if (ev.pointerCount == 3) {
+                                threeFingerStartY = (ev.getY(0) + ev.getY(1) + ev.getY(2)) / 3f
+                                threeFingerActive = true
+                                gestureTriggered = false
+                            } else if (ev.pointerCount > 3) {
+                                threeFingerActive = false
+                            }
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (threeFingerActive && !gestureTriggered && ev.pointerCount == 3) {
+                                val avgY = (ev.getY(0) + ev.getY(1) + ev.getY(2)) / 3f
+                                val deltaY = avgY - threeFingerStartY
+                                val threshold = 48f * resources.displayMetrics.density
+                                val matched = (trigger == BrowserStore.ScreenshotTrigger.THREE_FINGER_DOWN && deltaY > threshold) ||
+                                    (trigger == BrowserStore.ScreenshotTrigger.THREE_FINGER_UP && deltaY < -threshold)
+                                if (matched) {
+                                    gestureTriggered = true
+                                    threeFingerActive = false
+                                    fireTrigger(ev, cfg)
+                                    return true
+                                }
+                            }
+                        }
+                        MotionEvent.ACTION_POINTER_UP -> {
+                            if (ev.pointerCount <= 3) {
+                                threeFingerActive = false
+                            }
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            threeFingerActive = false
+                            gestureTriggered = false
+                        }
+                    }
+                    if (threeFingerActive || gestureTriggered) return true
+                }
+                BrowserStore.ScreenshotTrigger.TWO_FINGER_DOUBLE_TAP -> {
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_POINTER_DOWN -> {
+                            if (ev.pointerCount == 2) {
+                                twoFingerCandidate = true
+                                twoFingerDownTime = ev.eventTime
+                                twoFingerStartY = (ev.getY(0) + ev.getY(1)) / 2f
+                            } else {
+                                twoFingerCandidate = false
+                            }
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (twoFingerCandidate && ev.pointerCount == 2) {
+                                val avgY = (ev.getY(0) + ev.getY(1)) / 2f
+                                val slop = 24f * resources.displayMetrics.density
+                                if (kotlin.math.abs(avgY - twoFingerStartY) > slop) {
+                                    twoFingerCandidate = false
+                                }
+                            }
+                        }
+                        MotionEvent.ACTION_POINTER_UP -> {
+                            if (twoFingerCandidate && ev.pointerCount == 2) {
+                                twoFingerCandidate = false
+                                if (ev.eventTime - twoFingerDownTime < 280L) {
+                                    if (ev.eventTime - lastTwoFingerTapTime < 450L) {
+                                        lastTwoFingerTapTime = 0L
+                                        fireTrigger(ev, cfg)
+                                        return true
+                                    } else {
+                                        lastTwoFingerTapTime = ev.eventTime
+                                    }
+                                }
+                            }
+                        }
+                        MotionEvent.ACTION_CANCEL -> twoFingerCandidate = false
+                    }
+                }
+                BrowserStore.ScreenshotTrigger.TILE -> Unit
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 }

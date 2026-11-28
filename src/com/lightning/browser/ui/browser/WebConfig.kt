@@ -17,6 +17,7 @@
 package com.lightning.browser.ui.browser
 
 import android.net.Uri
+import com.lightning.browser.ui.BrowserStore
 import com.lightning.browser.ui.tabs.BrowserTab
 import java.io.File
 
@@ -31,6 +32,10 @@ class WebConfig(
     var desktopMode: Boolean = tab.desktopMode
     var isActive: Boolean = true
     var readingTimeEnabled: Boolean = false
+    var isCapturingScreenshot: Boolean = false
+    var scrollingScreenshotEnabled: Boolean = true
+    var screenshotTrigger: BrowserStore.ScreenshotTrigger = BrowserStore.ScreenshotTrigger.THREE_FINGER_DOWN
+    var onScrollingScreenshot: () -> Unit = {}
     var fullscreen: FullscreenVideo? = null
     var onProgress: (Int) -> Unit = {}
     var onNavChange: (Boolean, Boolean) -> Unit = { _, _ -> }

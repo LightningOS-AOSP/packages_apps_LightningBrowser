@@ -116,6 +116,7 @@ import com.lightning.browser.ui.browser.AppHandlerResolver
 import com.lightning.browser.ui.browser.BrowserDownloads
 import com.lightning.browser.ui.browser.BrowserScreen
 import com.lightning.browser.ui.browser.ClipboardUrlHelper
+import com.lightning.browser.ui.browser.ScrollingScreenshot
 import com.lightning.browser.ui.browser.PdfFilePrintAdapter
 import com.lightning.browser.ui.browser.PdfPrint
 import com.lightning.browser.ui.browser.PdfViewerScreen
@@ -348,6 +349,9 @@ fun LightningBrowserRoot(
     var hapticsEnabled by remember { mutableStateOf(BrowserStore.loadHapticFeedback(context)) }
     val haptics = rememberLightningHaptics()
     var barScrollBehavior by remember { mutableStateOf(BrowserStore.loadBarScrollBehavior(context)) }
+    var scrollingScreenshotEnabled by remember { mutableStateOf(BrowserStore.loadScrollingScreenshotEnabled(context)) }
+    var screenshotTrigger by remember { mutableStateOf(BrowserStore.loadScreenshotTrigger(context)) }
+    var capturingScreenshot by remember { mutableStateOf(false) }
     var searchSuggestionSettings by remember { mutableStateOf(BrowserStore.loadSearchSuggestionSettings(context)) }
     var quickArcEnabled by remember { mutableStateOf(BrowserStore.loadQuickArcEnabled(context)) }
     var quickArcStyle by remember { mutableStateOf(BrowserStore.loadQuickArcStyle(context)) }
@@ -576,6 +580,12 @@ fun LightningBrowserRoot(
     }
     LaunchedEffect(barScrollBehavior) {
         if (!incognito) BrowserStore.saveBarScrollBehavior(context, barScrollBehavior)
+    }
+    LaunchedEffect(scrollingScreenshotEnabled) {
+        if (!incognito) BrowserStore.saveScrollingScreenshotEnabled(context, scrollingScreenshotEnabled)
+    }
+    LaunchedEffect(screenshotTrigger) {
+        if (!incognito) BrowserStore.saveScreenshotTrigger(context, screenshotTrigger)
     }
     LaunchedEffect(searchSuggestionSettings) {
         if (!incognito) BrowserStore.saveSearchSuggestionSettings(context, searchSuggestionSettings)
@@ -841,6 +851,31 @@ fun LightningBrowserRoot(
             }
             haptics.confirm()
             showBanner(R.string.purge_success_banner)
+        }
+    }
+
+    fun captureScrollingScreenshot() {
+        if (capturingScreenshot) return
+        val wv = webViews[activeIndex] ?: return
+        val tab = tabs.getOrNull(activeIndex) ?: return
+        if (tab.url.isBlank()) return
+        capturingScreenshot = true
+        haptics.click()
+        snackbarHostState.currentSnackbarData?.dismiss()
+        ScrollingScreenshot.capture(
+            context = context,
+            webView = wv,
+            scope = coroutineScope,
+            pageTitle = tab.title.ifBlank { tab.domain },
+        ) { savedName ->
+            capturingScreenshot = false
+            if (savedName != null) {
+                haptics.confirm()
+                showBanner(context.getString(R.string.screenshot_saved, savedName))
+            } else {
+                haptics.reject()
+                showBanner(R.string.screenshot_failed)
+            }
         }
     }
 
@@ -1608,6 +1643,9 @@ fun LightningBrowserRoot(
                         readingTimeEnabled = readingTimeEnabled,
                         clipboardPromptEnabled = clipboardPromptEnabled,
                         waybackEnabled = waybackEnabled,
+                        scrollingScreenshotEnabled = scrollingScreenshotEnabled,
+                        screenshotTrigger = screenshotTrigger,
+                        onTriggerScrollingScreenshot = { captureScrollingScreenshot() },
                         onDownloadSaved = { name, relPath ->
                             if (incognito && name.isNotBlank()) {
                                 privateDownloadedFiles.add(name)
@@ -2034,7 +2072,11 @@ fun LightningBrowserRoot(
                         onHapticsChange = { hapticsEnabled = it },
                         onOpenQuickArc = { navigateTo(LightningScreen.QUICK_ARC) },
                         barScrollBehavior = barScrollBehavior,
+                        scrollingScreenshotEnabled = scrollingScreenshotEnabled,
+                        screenshotTrigger = screenshotTrigger,
                         onBarScrollBehaviorChange = { barScrollBehavior = it },
+                        onScrollingScreenshotEnabledChange = { scrollingScreenshotEnabled = it },
+                        onScreenshotTriggerChange = { screenshotTrigger = it },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
                     )
                     LightningScreen.QUICK_ARC -> QuickArcSettingsScreen(
@@ -2351,6 +2393,11 @@ fun LightningBrowserRoot(
                 recentlyClosedVisible = screen == LightningScreen.TABS && recentlyClosedEnabled && !incognito,
                 privateTabsVisible = screen == LightningScreen.TABS && privateTabsEnabled && !incognito,
                 onOpenPrivateTabs = { openPrivateTabs() },
+                scrollingScreenshotVisible = screen == LightningScreen.BROWSER &&
+                    tabs.getOrNull(activeIndex)?.url?.isNotEmpty() == true &&
+                    scrollingScreenshotEnabled &&
+                    screenshotTrigger == BrowserStore.ScreenshotTrigger.TILE,
+                onScrollingScreenshot = { captureScrollingScreenshot() },
                 onOpen = {
                     showMenu = false
                     navigateTo(it)

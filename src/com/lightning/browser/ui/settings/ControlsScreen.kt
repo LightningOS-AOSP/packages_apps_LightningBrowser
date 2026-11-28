@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lightning.browser.R
 import com.lightning.browser.ui.BrowserStore.BarScrollBehavior
+import com.lightning.browser.ui.BrowserStore.ScreenshotTrigger
 import com.lightning.browser.ui.components.GroupedColumn
 
 @Composable
@@ -22,9 +23,13 @@ fun ControlsScreen(
     hapticsEnabled: Boolean,
     quickArcSummary: String,
     barScrollBehavior: BarScrollBehavior,
+    scrollingScreenshotEnabled: Boolean,
+    screenshotTrigger: ScreenshotTrigger,
     onHapticsChange: (Boolean) -> Unit,
     onOpenQuickArc: () -> Unit,
     onBarScrollBehaviorChange: (BarScrollBehavior) -> Unit,
+    onScrollingScreenshotEnabledChange: (Boolean) -> Unit,
+    onScreenshotTriggerChange: (ScreenshotTrigger) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,6 +98,57 @@ fun ControlsScreen(
                 onClick = { onBarScrollBehaviorChange(behavior) },
                 shape = shape,
             )
+        }
+
+        Spacer(Modifier.height(24.dp))
+        GroupedColumn(1) { _, shape ->
+            SettingsSwitchRow(
+                title = stringResource(R.string.controls_scrolling_screenshot),
+                summary = stringResource(R.string.controls_scrolling_screenshot_summary),
+                checked = scrollingScreenshotEnabled,
+                onCheckedChange = onScrollingScreenshotEnabledChange,
+                shape = shape,
+            )
+        }
+
+        if (scrollingScreenshotEnabled) {
+            Spacer(Modifier.height(16.dp))
+            SettingsSectionHeader(
+                title = stringResource(R.string.controls_screenshot_trigger_title),
+                subtitle = stringResource(R.string.controls_screenshot_trigger_summary),
+            )
+            Spacer(Modifier.height(10.dp))
+            GroupedColumn(4) { i, shape ->
+                val (trigger, titleRes, descRes) = when (i) {
+                    0 -> Triple(
+                        ScreenshotTrigger.THREE_FINGER_DOWN,
+                        R.string.screenshot_trigger_three_down,
+                        R.string.screenshot_trigger_three_down_desc,
+                    )
+                    1 -> Triple(
+                        ScreenshotTrigger.THREE_FINGER_UP,
+                        R.string.screenshot_trigger_three_up,
+                        R.string.screenshot_trigger_three_up_desc,
+                    )
+                    2 -> Triple(
+                        ScreenshotTrigger.TWO_FINGER_DOUBLE_TAP,
+                        R.string.screenshot_trigger_two_double_tap,
+                        R.string.screenshot_trigger_two_double_tap_desc,
+                    )
+                    else -> Triple(
+                        ScreenshotTrigger.TILE,
+                        R.string.screenshot_trigger_tile,
+                        R.string.screenshot_trigger_tile_desc,
+                    )
+                }
+                SettingsRadioRow(
+                    title = stringResource(titleRes),
+                    summary = stringResource(descRes),
+                    selected = screenshotTrigger == trigger,
+                    onClick = { onScreenshotTriggerChange(trigger) },
+                    shape = shape,
+                )
+            }
         }
     }
 }

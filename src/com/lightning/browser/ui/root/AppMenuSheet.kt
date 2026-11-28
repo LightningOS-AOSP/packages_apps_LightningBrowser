@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestorePage
+import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
@@ -75,6 +76,8 @@ fun AppMenuSheet(
     recentlyClosedVisible: Boolean = false,
     privateTabsVisible: Boolean = false,
     onOpenPrivateTabs: () -> Unit = {},
+    scrollingScreenshotVisible: Boolean = false,
+    onScrollingScreenshot: () -> Unit = {},
 ) {
     if (visible) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -142,6 +145,14 @@ fun AppMenuSheet(
                             onHide()
                         },
                     )
+                    if (scrollingScreenshotVisible) {
+                        add(
+                            MenuAction(Icons.Filled.Screenshot, stringResource(R.string.menu_scrolling_screenshot)) {
+                                onHide()
+                                onScrollingScreenshot()
+                            },
+                        )
+                    }
                 }
                 if (!incognito) {
                     add(

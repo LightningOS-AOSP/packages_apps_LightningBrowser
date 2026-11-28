@@ -124,22 +124,24 @@ object PurgeManager {
                         entry.hostDomain == it || entry.hostDomain.endsWith(".$it")
                     } ?: entry.hostDomain
 
-                    if (name.startsWith("__Host-", ignoreCase = true)) {
-                        // __Host- MUST have Path=/, MUST be Secure, and MUST NOT have Domain
-                        writes.add(CookieWrite(entry.url, "$cookie; Path=/; Secure"))
+                    val isHostOnlyAuthCookie = name.startsWith("__Host-", ignoreCase = true) ||
+                        name.equals("LSID", ignoreCase = true) ||
+                        name.equals("ACCOUNT_CHOOSER", ignoreCase = true) ||
+                        name.equals("GAPS", ignoreCase = true)
+
+                    if (isHostOnlyAuthCookie) {
+                        // Host-only cookies MUST have Path=/, Secure (for HTTPS), and MUST NOT specify Domain
+                        val attr = if (entry.url.startsWith("https://")) "Path=/; Secure" else "Path=/"
+                        writes.add(CookieWrite(entry.url, "$cookie; $attr"))
                     } else if (name.startsWith("__Secure-", ignoreCase = true)) {
                         // __Secure- MUST have Secure attribute
-                        writes.add(CookieWrite(entry.url, "$cookie; Domain=.$rootDomain; Path=/; Secure"))
                         writes.add(CookieWrite("https://$rootDomain", "$cookie; Domain=.$rootDomain; Path=/; Secure"))
-                        writes.add(CookieWrite("https://www.$rootDomain", "$cookie; Domain=.$rootDomain; Path=/; Secure"))
                     } else {
-                        // Standard cookies: write domain-wide so all subdomains share them
-                        writes.add(CookieWrite(entry.url, "$cookie; Domain=.$rootDomain; Path=/; Secure"))
+                        // Standard domain-wide cookies
                         writes.add(CookieWrite("https://$rootDomain", "$cookie; Domain=.$rootDomain; Path=/; Secure"))
-                        writes.add(CookieWrite("https://www.$rootDomain", "$cookie; Domain=.$rootDomain; Path=/; Secure"))
-                        writes.add(CookieWrite(entry.url, "$cookie; Domain=.$rootDomain; Path=/"))
-                        writes.add(CookieWrite("https://$rootDomain", "$cookie; Domain=.$rootDomain; Path=/"))
-                        writes.add(CookieWrite("https://www.$rootDomain", "$cookie; Domain=.$rootDomain; Path=/"))
+                        if (entry.url.startsWith("http://")) {
+                            writes.add(CookieWrite(entry.url, "$cookie; Domain=.$rootDomain; Path=/"))
+                        }
                     }
                 }
 
