@@ -18,7 +18,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -132,14 +132,20 @@ fun LightningBottomBar(
             .then(
                 if (floating) {
                     Modifier.pointerInput(onSwipeDown) {
+                        var dragX = 0f
                         var dragY = 0f
                         val thresholdPx = 24.dp.toPx()
-                        detectVerticalDragGestures(
-                            onDragStart = { dragY = 0f },
-                            onVerticalDrag = { _, dragAmount ->
-                                dragY += dragAmount
-                                if (dragY > thresholdPx) {
+                        detectDragGestures(
+                            onDragStart = {
+                                dragX = 0f
+                                dragY = 0f
+                            },
+                            onDrag = { _, dragAmount ->
+                                dragX += dragAmount.x
+                                dragY += dragAmount.y
+                                if (dragY > thresholdPx && kotlin.math.abs(dragY) > kotlin.math.abs(dragX)) {
                                     onSwipeDown()
+                                    dragX = 0f
                                     dragY = 0f
                                 }
                             },

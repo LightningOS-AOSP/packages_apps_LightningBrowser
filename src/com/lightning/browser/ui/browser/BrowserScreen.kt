@@ -109,7 +109,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -2897,14 +2897,20 @@ private fun UrlRow(
             .then(
                 if (floating && !editing) {
                     Modifier.pointerInput(onSwipeUp) {
+                        var dragX = 0f
                         var dragY = 0f
                         val thresholdPx = 24.dp.toPx()
-                        detectVerticalDragGestures(
-                            onDragStart = { dragY = 0f },
-                            onVerticalDrag = { _, dragAmount ->
-                                dragY += dragAmount
-                                if (dragY < -thresholdPx) {
+                        detectDragGestures(
+                            onDragStart = {
+                                dragX = 0f
+                                dragY = 0f
+                            },
+                            onDrag = { _, dragAmount ->
+                                dragX += dragAmount.x
+                                dragY += dragAmount.y
+                                if (dragY < -thresholdPx && kotlin.math.abs(dragY) > kotlin.math.abs(dragX)) {
                                     onSwipeUp()
+                                    dragX = 0f
                                     dragY = 0f
                                 }
                             },
