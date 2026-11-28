@@ -135,6 +135,13 @@ fun SettingsRootScreen(
             onClick = onOpenPrivacy,
         ),
         SettingsSearchEntry(
+            icon = Icons.Filled.Shield,
+            title = stringResource(R.string.privacy_auto_clean_history),
+            summary = "$privacyTitle · ${stringResource(R.string.privacy_auto_clean_history_summary)}",
+            keywords = "auto clean delete history timer exit close hours days",
+            onClick = onOpenPrivacy,
+        ),
+        SettingsSearchEntry(
             icon = Icons.Filled.Palette,
             title = appearanceTitle,
             summary = themeMode.label(),

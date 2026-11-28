@@ -78,6 +78,7 @@ object BrowserStore {
     private const val KEY_CLOSED_TABS = "recently_closed_tabs"
     private const val KEY_PDF_POSITIONS = "pdf_positions"
     private const val KEY_PDF_NIGHT_MODE = "pdf_night_mode"
+    private const val KEY_HISTORY_AUTO_CLEAN = "history_auto_clean"
     private const val MAX_PDF_POSITIONS = 50
     const val MAX_CLOSED_TABS = 10
     const val CLOSED_TAB_EXPIRY_MS = 24L * 60L * 60L * 1000L
@@ -125,7 +126,7 @@ object BrowserStore {
 
     fun loadHistory(context: Context): List<HistoryEntry> {
         val raw = prefs(context).getString(KEY_HISTORY, null) ?: return emptyList()
-        return runCatching {
+        val entries = runCatching {
             val array = JSONArray(raw)
             buildList {
                 for (i in 0 until array.length()) {
@@ -141,6 +142,20 @@ object BrowserStore {
                 }
             }
         }.getOrDefault(emptyList())
+        val maxAge = loadHistoryAutoClean(context).maxAgeMillis
+        if (maxAge != null && maxAge > 0L) {
+            val cutoff = System.currentTimeMillis() - maxAge
+            val filtered = entries.filter { it.timestamp >= cutoff }
+            if (filtered.size != entries.size) {
+                saveHistory(context, filtered)
+            }
+            return filtered
+        }
+        return entries
+    }
+
+    fun clearHistory(context: Context) {
+        prefs(context).edit().remove(KEY_HISTORY).commit()
     }
 
     fun saveHistory(context: Context, history: List<HistoryEntry>) {
@@ -1060,5 +1075,23 @@ object BrowserStore {
 
     fun savePdfNightMode(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_PDF_NIGHT_MODE, enabled).apply()
+    }
+
+    enum class HistoryAutoClean(val maxAgeMillis: Long?) {
+        NEVER(null),
+        ONE_HOUR(60 * 60_000L),
+        ONE_DAY(24 * 60 * 60_000L),
+        SEVEN_DAYS(7 * 24 * 60 * 60_000L),
+        THIRTY_DAYS(30L * 24 * 60 * 60_000L),
+        ON_CLOSE(0L),
+    }
+
+    fun loadHistoryAutoClean(context: Context): HistoryAutoClean {
+        val raw = prefs(context).getString(KEY_HISTORY_AUTO_CLEAN, null)
+        return HistoryAutoClean.entries.firstOrNull { it.name == raw } ?: HistoryAutoClean.NEVER
+    }
+
+    fun saveHistoryAutoClean(context: Context, mode: HistoryAutoClean) {
+        prefs(context).edit().putString(KEY_HISTORY_AUTO_CLEAN, mode.name).apply()
     }
 }

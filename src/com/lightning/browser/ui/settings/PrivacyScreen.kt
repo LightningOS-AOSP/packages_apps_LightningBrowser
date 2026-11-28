@@ -1,22 +1,39 @@
 package com.lightning.browser.ui.settings
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.lightning.browser.R
+import com.lightning.browser.ui.BrowserStore.HistoryAutoClean
 import com.lightning.browser.ui.components.GroupedColumn
+import com.lightning.browser.ui.theme.LightningMotion
+import com.lightning.browser.ui.theme.LightningTheme
+import com.lightning.browser.ui.theme.rememberLightningHaptics
 
 @Composable
 fun PrivacyScreen(
@@ -25,15 +42,20 @@ fun PrivacyScreen(
     blockedCount: Int,
     fingerprintLock: Boolean,
     clipboardPromptEnabled: Boolean,
+    historyAutoClean: HistoryAutoClean,
     onAdBlockingChange: (Boolean) -> Unit,
     onFingerprintChange: (Boolean) -> Unit,
     onClipboardPromptChange: (Boolean) -> Unit,
+    onHistoryAutoCleanChange: (HistoryAutoClean) -> Unit,
     onOpenDns: () -> Unit,
     onOpenSitePermissions: () -> Unit,
     onClearData: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = LightningTheme.colors
+    val haptics = rememberLightningHaptics()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -76,7 +98,53 @@ fun PrivacyScreen(
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(24.dp))
+        SettingsSectionHeader(
+            title = stringResource(R.string.privacy_auto_clean_history),
+            subtitle = stringResource(R.string.privacy_auto_clean_history_summary),
+        )
+        Spacer(Modifier.height(10.dp))
+        HistoryAutoCleanRow(
+            options = listOf(
+                HistoryAutoClean.NEVER to stringResource(R.string.history_clean_never),
+                HistoryAutoClean.ONE_HOUR to stringResource(R.string.history_clean_1h),
+                HistoryAutoClean.ONE_DAY to stringResource(R.string.history_clean_24h),
+            ),
+            selected = historyAutoClean,
+            onSelect = {
+                haptics.tick()
+                onHistoryAutoCleanChange(it)
+            },
+        )
+        Spacer(Modifier.height(6.dp))
+        HistoryAutoCleanRow(
+            options = listOf(
+                HistoryAutoClean.SEVEN_DAYS to stringResource(R.string.history_clean_7d),
+                HistoryAutoClean.THIRTY_DAYS to stringResource(R.string.history_clean_30d),
+                HistoryAutoClean.ON_CLOSE to stringResource(R.string.history_clean_on_close),
+            ),
+            selected = historyAutoClean,
+            onSelect = {
+                haptics.tick()
+                onHistoryAutoCleanChange(it)
+            },
+        )
+        val activeDescRes = when (historyAutoClean) {
+            HistoryAutoClean.NEVER -> R.string.history_clean_never_desc
+            HistoryAutoClean.ONE_HOUR -> R.string.history_clean_1h_desc
+            HistoryAutoClean.ONE_DAY -> R.string.history_clean_24h_desc
+            HistoryAutoClean.SEVEN_DAYS -> R.string.history_clean_7d_desc
+            HistoryAutoClean.THIRTY_DAYS -> R.string.history_clean_30d_desc
+            HistoryAutoClean.ON_CLOSE -> R.string.history_clean_on_close_desc
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(activeDescRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Spacer(Modifier.height(20.dp))
         GroupedColumn(2) { i, shape ->
             when (i) {
                 0 -> SettingsRow(
@@ -95,6 +163,63 @@ fun PrivacyScreen(
                     shape = shape,
                     index = i,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryAutoCleanRow(
+    options: List<Pair<HistoryAutoClean, String>>,
+    selected: HistoryAutoClean,
+    onSelect: (HistoryAutoClean) -> Unit,
+) {
+    val colors = LightningTheme.colors
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+    ) {
+        options.forEachIndexed { index, (value, label) ->
+            val isSelected = value == selected
+            val inner by animateDpAsState(
+                if (isSelected) 24.dp else 12.dp,
+                LightningMotion.defaultSpatial(),
+                label = "historyCleanRadius",
+            )
+            val container by animateColorAsState(
+                if (isSelected) colors.primary else colors.surfaceContainerHigh,
+                LightningMotion.defaultEffects(),
+                label = "historyCleanBg",
+            )
+            val content by animateColorAsState(
+                if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
+                LightningMotion.defaultEffects(),
+                label = "historyCleanFg",
+            )
+            val last = options.lastIndex
+            val shape = RoundedCornerShape(
+                topStart = if (index == 0) 24.dp else inner,
+                bottomStart = if (index == 0) 24.dp else inner,
+                topEnd = if (index == last) 24.dp else inner,
+                bottomEnd = if (index == last) 24.dp else inner,
+            )
+            Surface(
+                onClick = { onSelect(value) },
+                shape = shape,
+                color = container,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = content,
+                    )
+                }
             }
         }
     }

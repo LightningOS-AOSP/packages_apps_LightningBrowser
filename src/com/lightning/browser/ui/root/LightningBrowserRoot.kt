@@ -330,6 +330,7 @@ fun LightningBrowserRoot(
     var bypassTrusted by remember { mutableStateOf(BrowserStore.loadBypassTrusted(context)) }
     var adBlocking by remember { mutableStateOf(BrowserStore.loadAdBlocking(context)) }
     var fingerprintLock by remember { mutableStateOf(BrowserStore.loadFingerprintLock(context)) }
+    var historyAutoClean by remember { mutableStateOf(BrowserStore.loadHistoryAutoClean(context)) }
     var hapticsEnabled by remember { mutableStateOf(BrowserStore.loadHapticFeedback(context)) }
     var barScrollBehavior by remember { mutableStateOf(BrowserStore.loadBarScrollBehavior(context)) }
     var searchSuggestionSettings by remember { mutableStateOf(BrowserStore.loadSearchSuggestionSettings(context)) }
@@ -501,6 +502,17 @@ fun LightningBrowserRoot(
         if (!incognito) BrowserStore.saveFingerprintLock(context, fingerprintLock)
         if (fingerprintLock) locked = true
     }
+    fun pruneExpiredHistory() {
+        if (incognito) return
+        val maxAge = historyAutoClean.maxAgeMillis ?: return
+        if (maxAge <= 0L) return
+        val cutoff = System.currentTimeMillis() - maxAge
+        history.removeAll { it.timestamp < cutoff }
+    }
+    LaunchedEffect(historyAutoClean) {
+        if (!incognito) BrowserStore.saveHistoryAutoClean(context, historyAutoClean)
+        pruneExpiredHistory()
+    }
     LaunchedEffect(hapticsEnabled) {
         if (!incognito) BrowserStore.saveHapticFeedback(context, hapticsEnabled)
     }
@@ -596,6 +608,9 @@ fun LightningBrowserRoot(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                pruneExpiredHistory()
+            }
             if (event == Lifecycle.Event.ON_PAUSE) {
                 if (screen == LightningScreen.BROWSER) {
                     captureTabThumbnail(activeIndex)
@@ -617,6 +632,7 @@ fun LightningBrowserRoot(
 
     fun recordVisit(title: String, domain: String) {
         if (incognito || domain.isBlank()) return
+        pruneExpiredHistory()
         val now = System.currentTimeMillis()
         history.firstOrNull()?.let { first ->
             if (first.domain == domain && now - first.timestamp < 5 * 60_000L) {
@@ -1803,9 +1819,11 @@ fun LightningBrowserRoot(
                         blockedCount = blockedCount,
                         fingerprintLock = fingerprintLock,
                         clipboardPromptEnabled = clipboardPromptEnabled,
+                        historyAutoClean = historyAutoClean,
                         onAdBlockingChange = { adBlocking = it },
                         onFingerprintChange = { fingerprintLock = it },
                         onClipboardPromptChange = { clipboardPromptEnabled = it },
+                        onHistoryAutoCleanChange = { historyAutoClean = it },
                         onOpenDns = { navigateTo(LightningScreen.DNS) },
                         onOpenSitePermissions = { navigateTo(LightningScreen.SITE_PERMISSIONS) },
                         onClearData = { showClearData = true },

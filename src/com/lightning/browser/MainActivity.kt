@@ -30,6 +30,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CookieManager.getInstance().setAcceptCookie(true)
         WebView.startSafeBrowsing(this, null)
+        if (savedInstanceState == null &&
+            BrowserStore.loadHistoryAutoClean(this) == BrowserStore.HistoryAutoClean.ON_CLOSE
+        ) {
+            BrowserStore.clearHistory(this)
+        }
         BrowserDownloads.cleanupOldPreviewCache(this)
         handleIntent(intent)
         setContent {
@@ -53,6 +58,15 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         runCatching { CookieManager.getInstance().flush() }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing &&
+            BrowserStore.loadHistoryAutoClean(this) == BrowserStore.HistoryAutoClean.ON_CLOSE
+        ) {
+            BrowserStore.clearHistory(this)
+        }
+        super.onDestroy()
     }
 
     private fun cleanupOrphanedPrivateDownloads() {
