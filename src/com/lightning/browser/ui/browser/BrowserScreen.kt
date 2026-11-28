@@ -1975,9 +1975,21 @@ private fun BrowserPage(
     modifier: Modifier = Modifier,
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
     AndroidView(
         factory = { context ->
-            (webViews[index] ?: WebView(context).apply {
+            val overrideConfig = android.content.res.Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    if (isDark) {
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES
+                    } else {
+                        android.content.res.Configuration.UI_MODE_NIGHT_NO
+                    }
+            }
+            val webContext = android.view.ContextThemeWrapper(context, 0).apply {
+                applyOverrideConfiguration(overrideConfig)
+            }
+            (webViews[index] ?: WebView(webContext).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2402,6 +2414,22 @@ private fun BrowserPage(
             }
         },
         update = { wv ->
+            val currentNight = (wv.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            if (currentNight != isDark) {
+                val updatedConfig = android.content.res.Configuration(wv.resources.configuration).apply {
+                    uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                        if (isDark) {
+                            android.content.res.Configuration.UI_MODE_NIGHT_YES
+                        } else {
+                            android.content.res.Configuration.UI_MODE_NIGHT_NO
+                        }
+                }
+                @Suppress("DEPRECATION")
+                wv.resources.updateConfiguration(updatedConfig, wv.resources.displayMetrics)
+                wv.dispatchConfigurationChanged(updatedConfig)
+            }
             val targetVis = if (isVisibleLayer) View.VISIBLE else View.INVISIBLE
             if (wv.visibility != targetVis) {
                 wv.visibility = targetVis
