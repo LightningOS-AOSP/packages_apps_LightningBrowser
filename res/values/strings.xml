@@ -426,6 +426,15 @@
     <string name="browsing_duplicate_warning_summary">Warn when opening a URL already open in another tab</string>
     <string name="browsing_recently_closed">Recently closed tabs</string>
     <string name="browsing_recently_closed_summary">Keep closed tabs for 24 hours so you can reopen them</string>
+    <string name="browsing_auto_close_inactive">Auto close inactive tabs</string>
+    <string name="browsing_auto_close_inactive_summary">Automatically close tabs not viewed for a set number of days</string>
+    <string name="browsing_auto_close_days_title">Inactive period</string>
+    <string name="browsing_auto_close_days_one">After 1 day</string>
+    <string name="browsing_auto_close_days_many">After %1$d days</string>
+    <string name="browsing_auto_close_dialog_title">Close tabs inactive for</string>
+    <string name="browsing_auto_close_dialog_subtitle">Tabs not viewed for this many days will be closed automatically.</string>
+    <string name="browsing_auto_close_dialog_hint">Enter days (1 to 365)</string>
+    <string name="browsing_auto_close_days_unit">days</string>
 
     <string name="privacy_clipboard_prompt">Clipboard link prompt</string>
     <string name="privacy_clipboard_prompt_summary">Offer to open or paste links copied to your clipboard</string>

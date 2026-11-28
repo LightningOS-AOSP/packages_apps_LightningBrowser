@@ -9,6 +9,7 @@ data class BrowserTab(
     val private: Boolean = false,
     val desktopMode: Boolean = false,
     val id: String = UUID.randomUUID().toString(),
+    val lastActiveAt: Long = System.currentTimeMillis(),
 )
 
 data class ClosedTab(

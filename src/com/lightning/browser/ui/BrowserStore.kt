@@ -47,6 +47,8 @@ object BrowserStore {
     private const val KEY_PRIVATE_TAB_LOCK_IMMEDIATE = "private_tab_lock_immediate"
     private const val KEY_SCROLLING_SCREENSHOT_ENABLED = "scrolling_screenshot_enabled"
     private const val KEY_SCREENSHOT_TRIGGER = "scrolling_screenshot_trigger"
+    private const val KEY_AUTO_CLOSE_INACTIVE_ENABLED = "auto_close_inactive_enabled"
+    private const val KEY_AUTO_CLOSE_INACTIVE_DAYS = "auto_close_inactive_days"
     private const val KEY_TABS = "open_tabs"
     private const val KEY_ACTIVE_TAB = "active_tab_index"
     private const val KEY_STARTUP = "startup_behavior"
@@ -337,6 +339,20 @@ object BrowserStore {
         THREE_FINGER_UP,
         TWO_FINGER_DOUBLE_TAP,
         TILE,
+    }
+
+    fun loadAutoCloseInactiveEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUTO_CLOSE_INACTIVE_ENABLED, false)
+
+    fun saveAutoCloseInactiveEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_CLOSE_INACTIVE_ENABLED, value).apply()
+    }
+
+    fun loadAutoCloseInactiveDays(context: Context): Int =
+        prefs(context).getInt(KEY_AUTO_CLOSE_INACTIVE_DAYS, 7).coerceIn(1, 365)
+
+    fun saveAutoCloseInactiveDays(context: Context, days: Int) {
+        prefs(context).edit().putInt(KEY_AUTO_CLOSE_INACTIVE_DAYS, days.coerceIn(1, 365)).apply()
     }
 
     fun loadScrollingScreenshotEnabled(context: Context): Boolean =
@@ -716,6 +732,7 @@ object BrowserStore {
                     val title = entry.optString("title", if (url.isEmpty()) "New tab" else domain)
                     val id = entry.optString("id", "").ifEmpty { UUID.randomUUID().toString() }
                     val desktopMode = entry.optBoolean("desktopMode", false)
+                    val lastActiveAt = entry.optLong("lastActiveAt", System.currentTimeMillis())
                     add(BrowserTab(
                         title = title.ifEmpty { if (url.isEmpty()) "New tab" else domain },
                         domain = domain,
@@ -723,6 +740,7 @@ object BrowserStore {
                         private = false,
                         desktopMode = desktopMode,
                         id = id,
+                        lastActiveAt = lastActiveAt,
                     ))
                 }
             }
@@ -738,7 +756,8 @@ object BrowserStore {
                 .put("domain", tab.domain)
                 .put("url", tab.url)
                 .put("desktopMode", tab.desktopMode)
-                .put("id", tab.id))
+                .put("id", tab.id)
+                .put("lastActiveAt", tab.lastActiveAt))
         }
         prefs(context)
             .edit()

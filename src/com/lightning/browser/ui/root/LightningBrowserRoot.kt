@@ -362,6 +362,8 @@ fun LightningBrowserRoot(
     var waybackEnabled by remember { mutableStateOf(BrowserStore.loadWaybackEnabled(context)) }
     var duplicateTabWarningEnabled by remember { mutableStateOf(BrowserStore.loadDuplicateTabWarningEnabled(context)) }
     var recentlyClosedEnabled by remember { mutableStateOf(BrowserStore.loadRecentlyClosedEnabled(context)) }
+    var autoCloseInactiveEnabled by remember { mutableStateOf(BrowserStore.loadAutoCloseInactiveEnabled(context)) }
+    var autoCloseInactiveDays by remember { mutableStateOf(BrowserStore.loadAutoCloseInactiveDays(context)) }
     var downloadFolder by remember { mutableStateOf(BrowserStore.loadDownloadFolder(context)) }
     var customDownloadPath by remember { mutableStateOf(BrowserStore.loadCustomDownloadPath(context)) }
     var askBeforeDownload by remember { mutableStateOf(BrowserStore.loadDownloadAskBefore(context)) }
@@ -624,6 +626,23 @@ fun LightningBrowserRoot(
     LaunchedEffect(recentlyClosedEnabled) {
         if (!incognito) BrowserStore.saveRecentlyClosedEnabled(context, recentlyClosedEnabled)
     }
+    LaunchedEffect(autoCloseInactiveEnabled) {
+        if (!incognito) BrowserStore.saveAutoCloseInactiveEnabled(context, autoCloseInactiveEnabled)
+    }
+    LaunchedEffect(autoCloseInactiveDays) {
+        if (!incognito) BrowserStore.saveAutoCloseInactiveDays(context, autoCloseInactiveDays)
+    }
+    LaunchedEffect(activeIndex, screen) {
+        if (!incognito && screen == LightningScreen.BROWSER) {
+            val tab = tabs.getOrNull(activeIndex)
+            if (tab != null && !tab.private) {
+                val now = System.currentTimeMillis()
+                if (now - tab.lastActiveAt > 60_000L) {
+                    tabs[activeIndex] = tab.copy(lastActiveAt = now)
+                }
+            }
+        }
+    }
     LaunchedEffect(downloadFolder) {
         if (!incognito) BrowserStore.saveDownloadFolder(context, downloadFolder)
     }
@@ -686,6 +705,62 @@ fun LightningBrowserRoot(
         }
     }
 
+    fun recordClosedTab(tab: BrowserTab) {
+        if (!recentlyClosedEnabled || incognito || tab.private || tab.url.isBlank()) return
+        val now = System.currentTimeMillis()
+        closedTabs.removeAll { it.url == tab.url || now - it.closedAt > BrowserStore.CLOSED_TAB_EXPIRY_MS }
+        closedTabs.add(
+            0,
+            ClosedTab(
+                title = tab.title,
+                domain = tab.domain,
+                url = tab.url,
+                desktopMode = tab.desktopMode,
+                closedAt = now,
+            ),
+        )
+        while (closedTabs.size > BrowserStore.MAX_CLOSED_TABS) {
+            closedTabs.removeAt(closedTabs.lastIndex)
+        }
+    }
+
+    fun pruneInactiveTabs() {
+        if (incognito || !autoCloseInactiveEnabled) return
+        val cutoff = System.currentTimeMillis() - autoCloseInactiveDays * 86_400_000L
+        val protectedSet = BrowserStore.protectedDomains.value
+        val activeTabId = tabs.getOrNull(activeIndex)?.id
+        var removedAny = false
+        for (i in tabs.indices.reversed()) {
+            val tab = tabs[i]
+            val isProtected = tab.domain.isNotBlank() && protectedSet.any { p ->
+                val clean = tab.domain.removePrefix("www.").lowercase()
+                clean == p || clean.endsWith(".$p")
+            }
+            if (!tab.private && tab.id != activeTabId && !isProtected && tab.lastActiveAt < cutoff && tabs.size > 1) {
+                val removed = tabs.removeAt(i)
+                recordClosedTab(removed)
+                tabThumbnails.remove(removed.id)
+                BrowserStore.deleteTabThumbnail(context, removed.id)
+                webViews.remove(i)?.destroy()
+                navStates.remove(i)
+                loadedUrls.remove(i)
+                for (j in i until tabs.size) {
+                    webViews.remove(j + 1)?.let { webViews[j] = it }
+                    navStates.remove(j + 1)?.let { navStates[j] = it }
+                    loadedUrls.remove(j + 1)?.let { loadedUrls[j] = it }
+                }
+                removedAny = true
+            }
+        }
+        if (removedAny) {
+            val newActiveIdx = activeTabId?.let { id -> tabs.indexOfFirst { it.id == id } } ?: -1
+            activeIndex = if (newActiveIdx >= 0) newActiveIdx else activeIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+        }
+    }
+    LaunchedEffect(autoCloseInactiveEnabled, autoCloseInactiveDays) {
+        pruneInactiveTabs()
+    }
+
     var isResumed by remember { mutableStateOf(true) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -693,6 +768,7 @@ fun LightningBrowserRoot(
             if (event == Lifecycle.Event.ON_RESUME) {
                 isResumed = true
                 pruneExpiredHistory()
+                pruneInactiveTabs()
             }
             if (event == Lifecycle.Event.ON_PAUSE) {
                 isResumed = false
@@ -1188,25 +1264,6 @@ fun LightningBrowserRoot(
             )
         } else if (duplicateTabWarning?.forTabId == targetTabId) {
             duplicateTabWarning = null
-        }
-    }
-
-    fun recordClosedTab(tab: BrowserTab) {
-        if (!recentlyClosedEnabled || incognito || tab.private || tab.url.isBlank()) return
-        val now = System.currentTimeMillis()
-        closedTabs.removeAll { it.url == tab.url || now - it.closedAt > BrowserStore.CLOSED_TAB_EXPIRY_MS }
-        closedTabs.add(
-            0,
-            ClosedTab(
-                title = tab.title,
-                domain = tab.domain,
-                url = tab.url,
-                desktopMode = tab.desktopMode,
-                closedAt = now,
-            ),
-        )
-        while (closedTabs.size > BrowserStore.MAX_CLOSED_TABS) {
-            closedTabs.removeAt(closedTabs.lastIndex)
         }
     }
 
@@ -2094,9 +2151,13 @@ fun LightningBrowserRoot(
                         duplicateTabWarningEnabled = duplicateTabWarningEnabled,
                         recentlyClosedEnabled = recentlyClosedEnabled,
                         waybackEnabled = waybackEnabled,
+                        autoCloseInactiveEnabled = autoCloseInactiveEnabled,
+                        autoCloseInactiveDays = autoCloseInactiveDays,
                         onDuplicateTabWarningChange = { duplicateTabWarningEnabled = it },
                         onRecentlyClosedChange = { recentlyClosedEnabled = it },
                         onWaybackChange = { waybackEnabled = it },
+                        onAutoCloseInactiveChange = { autoCloseInactiveEnabled = it },
+                        onAutoCloseInactiveDaysChange = { autoCloseInactiveDays = it },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
                     )
                     LightningScreen.STARTUP -> StartupScreen(
