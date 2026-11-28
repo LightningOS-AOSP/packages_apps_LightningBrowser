@@ -908,7 +908,9 @@ fun BrowserScreen(
                             onOpenMedia = onOpenMedia,
                             onWebViewTouch = { if (isActive) onWebViewTouch() },
                             onWebViewSwipe = { if (isActive) onWebViewSwipe() },
-                            onFavicon = { bmp -> favicons[idx] = bmp },
+                            onFavicon = { bmp ->
+                                favicons[idx] = bmp?.let { capFaviconBitmap(it) }
+                            },
                             inPictureInPicture = inPictureInPicture,
                             onHttpError = { failedUrl, statusCode ->
                                 if (waybackEnabled && isActive && statusCode in listOf(404, 410, 502, 504)) {
@@ -2450,10 +2452,9 @@ private fun BrowserPage(
                             view?.post { config.onOpenMedia(target.toString(), label) }
                             return true
                         }
-                        if (target.scheme.equals("intent", ignoreCase = true)) {
+                        if (lowerScheme == "intent") {
                             return handleIntentUri(context, view, target.toString())
                         }
-                        val lowerScheme = target.scheme.orEmpty().lowercase()
                         if (lowerScheme in setOf("tel", "sms", "smsto", "geo", "market")) {
                             runCatching {
                                 val viewIntent = Intent(Intent.ACTION_VIEW, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -3659,6 +3660,42 @@ private fun findKeywordMatch(
         }
     }
     return null
+}
+
+private fun capFaviconBitmap(bmp: Bitmap): Bitmap {
+    val maxDim = 128
+    val w = bmp.width
+    val h = bmp.height
+    if (w <= maxDim && h <= maxDim) return bmp
+    val scale = minOf(maxDim.toFloat() / w, maxDim.toFloat() / h)
+    val targetW = (w * scale).toInt().coerceAtLeast(1)
+    val targetH = (h * scale).toInt().coerceAtLeast(1)
+    return runCatching { Bitmap.createScaledBitmap(bmp, targetW, targetH, true) }.getOrDefault(bmp)
+}
+
+private val TAIL_DELIMITERS = charArrayOf('/', '?', '#')
+private val IPV4_LIKE_REGEX = Regex("(\\d{1,3}\\.){2,3}\\d{1,3}")
+private val HOST_PORT_REGEX = Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)*:[0-9]{1,5}([/?#]|$)", RegexOption.IGNORE_CASE)
+
+private fun authorityLength(url: String): Int {
+    val schemeEnd = url.indexOf("://")
+    val hasScheme = schemeEnd != -1 && url.indexOfAny(TAIL_DELIMITERS) !in 0 until schemeEnd
+    val start = if (hasScheme) schemeEnd + 3 else 0
+    val tailStart = url.indexOfAny(TAIL_DELIMITERS, start)
+    return if (tailStart == -1) url.length else tailStart
+}
+
+private fun encodeSpacesAfterAuthority(url: String): String {
+    if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
+        return url
+    }
+    val tailStart = authorityLength(url)
+    return url.substring(0, tailStart) + url.substring(tailStart).replace(" ", "%20")
+}
+
+private fun hasQueryOrFragmentAfterSlash(input: String): Boolean {
+    val slash = input.indexOf('/')
+    return slash != -1 && input.indexOfAny(charArrayOf('?', '#'), slash) != -1
 }
 
 private fun toUrl(
