@@ -2237,6 +2237,10 @@ private fun BrowserPage(
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.allowContentAccess = true
                 settings.allowFileAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
                 settings.setSupportZoom(true)
                 settings.builtInZoomControls = true
                 settings.displayZoomControls = false
