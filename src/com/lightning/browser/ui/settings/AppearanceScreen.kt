@@ -30,7 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.lightning.browser.R
 import com.lightning.browser.ui.components.GroupedColumn
 import com.lightning.browser.ui.theme.LightningMotion
@@ -119,11 +121,16 @@ private fun SegmentedThemePicker(selected: ThemeMode, onSelect: (ThemeMode) -> U
                     .weight(1f)
                     .fillMaxHeight(),
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                ) {
                     Text(
                         text = mode.label(),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(lineHeight = 16.sp),
                         color = if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
                     )
                 }
             }
