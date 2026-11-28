@@ -3,7 +3,9 @@ package com.lightning.browser.ui.root
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.os.PersistableBundle
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -984,10 +986,17 @@ fun LightningBrowserRoot(
     }
 
     fun copyUrl() {
-        val url = tabs.getOrNull(activeIndex)?.url ?: return
+        val tab = tabs.getOrNull(activeIndex) ?: return
+        val url = tab.url
         if (url.isBlank()) return
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("url", url))
+        val clip = ClipData.newPlainText("url", url)
+        if ((incognito || tab.private) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        clipboard.setPrimaryClip(clip)
         showBanner(R.string.menu_copy_url_copied)
     }
 
