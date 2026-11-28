@@ -20,6 +20,9 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.lightning.browser.ui.BrowserStore
 import com.lightning.browser.ui.browser.BrowserDownloads
 import com.lightning.browser.ui.root.LightningBrowserRoot
@@ -164,12 +167,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        runCatching { CookieManager.getInstance().flush() }
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { CookieManager.getInstance().flush() }
+        }
     }
 
     override fun onStop() {
         super.onStop()
-        runCatching { CookieManager.getInstance().flush() }
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { CookieManager.getInstance().flush() }
+        }
     }
 
     override fun onDestroy() {
