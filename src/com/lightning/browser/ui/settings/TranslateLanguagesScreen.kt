@@ -84,7 +84,7 @@ fun TranslateLanguagesScreen(
 
     val downloadProgress by ModelRepository.downloadProgress.collectAsState()
 
-    val totalStorage = remember(refreshTrigger, downloadProgress) {
+    val totalStorage = remember(refreshTrigger, downloadingLang) {
         ModelRepository.getTotalStorageSize(context)
     }
 
@@ -92,12 +92,12 @@ fun TranslateLanguagesScreen(
         ModelRepository.supportedLanguages.filter { it.code != "en" }
     }
 
-    val downloadedLanguages = remember(refreshTrigger, downloadProgress) {
-        allLanguages.filter { ModelRepository.isLanguageDownloaded(context, it.code) }
+    val downloadedLanguages = remember(refreshTrigger, downloadingLang) {
+        allLanguages.filter { it.code != downloadingLang && ModelRepository.isLanguageDownloaded(context, it.code) }
     }
 
-    val availableLanguages = remember(refreshTrigger, downloadProgress) {
-        allLanguages.filter { !ModelRepository.isLanguageDownloaded(context, it.code) }
+    val availableLanguages = remember(refreshTrigger, downloadingLang) {
+        allLanguages.filter { it.code == downloadingLang || !ModelRepository.isLanguageDownloaded(context, it.code) }
     }
 
     val filteredDownloaded = remember(downloadedLanguages, searchQuery) {
@@ -286,7 +286,7 @@ fun TranslateLanguagesScreen(
             ) {
                 GroupedColumn(filteredAvailable.size) { i, shape ->
                     val lang = filteredAvailable[i]
-                    val isDownloading = downloadingLang == lang.code && downloadProgress is DownloadProgress.Downloading
+                    val isDownloading = downloadingLang == lang.code
                     val progress = if (isDownloading) {
                         (downloadProgress as? DownloadProgress.Downloading)?.progress ?: 0f
                     } else 0f

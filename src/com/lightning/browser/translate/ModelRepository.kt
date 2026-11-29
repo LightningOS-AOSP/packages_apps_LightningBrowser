@@ -150,7 +150,7 @@ object ModelRepository {
     fun isLanguageDownloaded(context: Context, lang: String): Boolean {
         val pairs = pairsForLanguage(lang)
         if (pairs.isEmpty()) return false
-        return pairs.any { isPairDownloaded(context, it) }
+        return pairs.all { isPairDownloaded(context, it) }
     }
 
     fun getLanguageStorageSize(context: Context, lang: String): Long {
@@ -189,62 +189,17 @@ object ModelRepository {
         writeRegistryJson(context)
     }
 
-    suspend fun downloadLanguage(context: Context, lang: String): Result<Unit> =
-        withContext(Dispatchers.IO) {
-            val pairs = pairsForLanguage(lang)
-            if (pairs.isEmpty()) {
-                val msg = "No offline models available for ${displayName(lang)}"
-                _downloadProgress.value = DownloadProgress.Error(msg)
-                return@withContext Result.failure(IllegalArgumentException(msg))
-            }
-
-            try {
-                val missing = pairs.filter { !isPairDownloaded(context, it) }
-                if (missing.isNotEmpty()) {
-                    for ((pairIdx, pair) in missing.withIndex()) {
-                        val pFrom = pair.substring(0, 2)
-                        val pTo = pair.substring(2, 4)
-                        val label = "${displayName(pFrom)} \u2192 ${displayName(pTo)}"
-                        val remoteFiles = fetchRemoteModelFiles(pFrom, pTo)
-                        if (remoteFiles.isEmpty()) {
-                            throw IllegalStateException("No model files found for $label")
-                        }
-                        val pairDir = File(modelRootDir(context), pair).apply { mkdirs() }
-                        val totalFiles = remoteFiles.size
-                        remoteFiles.forEachIndexed { fileIdx, rf ->
-                            val baseProgress = (pairIdx.toFloat() + fileIdx.toFloat() / totalFiles) / missing.size
-                            _downloadProgress.value = DownloadProgress.Downloading(
-                                pair = pair,
-                                progress = baseProgress,
-                                label = label,
-                            )
-                            downloadFile(
-                                url = "$ATTACHMENTS_CDN/${rf.location}",
-                                target = File(pairDir, rf.name),
-                                expectedSize = rf.size.coerceAtLeast(1L),
-                                onChunk = { fileFrac ->
-                                    val p = (pairIdx + (fileIdx + fileFrac) / totalFiles) / missing.size
-                                    _downloadProgress.value = DownloadProgress.Downloading(
-                                        pair = pair,
-                                        progress = p.coerceIn(0f, 0.99f),
-                                        label = label,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-                if (missing.isNotEmpty() || !File(modelRootDir(context), "registry.json").exists()) {
-                    writeRegistryJson(context)
-                }
-                _downloadProgress.value = DownloadProgress.Ready
-                Result.success(Unit)
-            } catch (t: Throwable) {
-                val msg = t.message ?: "Model download failed"
-                _downloadProgress.value = DownloadProgress.Error(msg)
-                Result.failure(t)
-            }
+    suspend fun downloadLanguage(context: Context, lang: String): Result<Unit> {
+        val pairs = pairsForLanguage(lang)
+        if (pairs.isEmpty()) {
+            val msg = "No offline models available for ${displayName(lang)}"
+            _downloadProgress.value = DownloadProgress.Error(msg)
+            return Result.failure(IllegalArgumentException(msg))
         }
+        return withContext(Dispatchers.IO) {
+            downloadPairs(context, pairs)
+        }
+    }
 
     suspend fun ensureModels(context: Context, from: String, to: String): Result<Unit> {
         val pairs = requiredPairs(from, to)
@@ -257,53 +212,74 @@ object ModelRepository {
             return Result.success(Unit)
         }
         return withContext(Dispatchers.IO) {
+            downloadPairs(context, pairs)
+        }
+    }
 
-            try {
-                val missing = pairs.filter { !isPairDownloaded(context, it) }
-                if (missing.isNotEmpty()) {
-                    for ((pairIdx, pair) in missing.withIndex()) {
-                        val pFrom = pair.substring(0, 2)
-                        val pTo = pair.substring(2, 4)
-                        val label = "${displayName(pFrom)} \u2192 ${displayName(pTo)}"
-                        val remoteFiles = fetchRemoteModelFiles(pFrom, pTo)
-                        if (remoteFiles.isEmpty()) {
-                            throw IllegalStateException("No model files found for $label")
-                        }
-                        val pairDir = File(modelRootDir(context), pair).apply { mkdirs() }
-                        val totalFiles = remoteFiles.size
-                        remoteFiles.forEachIndexed { fileIdx, rf ->
-                            val baseProgress = (pairIdx.toFloat() + fileIdx.toFloat() / totalFiles) / missing.size
-                            _downloadProgress.value = DownloadProgress.Downloading(
-                                pair = pair,
-                                progress = baseProgress,
-                                label = label,
-                            )
-                            downloadFile(
-                                url = "$ATTACHMENTS_CDN/${rf.location}",
-                                target = File(pairDir, rf.name),
-                                expectedSize = rf.size.coerceAtLeast(1L),
-                                onChunk = { fileFrac ->
-                                    val p = (pairIdx + (fileIdx + fileFrac) / totalFiles) / missing.size
-                                    _downloadProgress.value = DownloadProgress.Downloading(
-                                        pair = pair,
-                                        progress = p.coerceIn(0f, 0.99f),
-                                        label = label,
-                                    )
-                                },
-                            )
-                        }
+    private fun downloadPairs(context: Context, pairs: List<String>): Result<Unit> {
+        return try {
+            val missing = pairs.filter { !isPairDownloaded(context, it) }
+            if (missing.isNotEmpty()) {
+                val firstPair = missing.first()
+                val firstLabel = "${displayName(firstPair.substring(0, 2))} \u2192 ${displayName(firstPair.substring(2, 4))}"
+                _downloadProgress.value = DownloadProgress.Downloading(
+                    pair = firstPair,
+                    progress = 0f,
+                    label = firstLabel,
+                )
+
+                val pairFiles = missing.map { pair ->
+                    val pFrom = pair.substring(0, 2)
+                    val pTo = pair.substring(2, 4)
+                    val label = "${displayName(pFrom)} \u2192 ${displayName(pTo)}"
+                    val remoteFiles = fetchRemoteModelFiles(pFrom, pTo)
+                    if (remoteFiles.isEmpty()) {
+                        throw IllegalStateException("No model files found for $label")
+                    }
+                    Triple(pair, label, remoteFiles)
+                }
+
+                val totalBytes = pairFiles
+                    .sumOf { (_, _, files) -> files.sumOf { it.size.coerceAtLeast(1L) } }
+                    .coerceAtLeast(1L)
+                var completedBytes = 0L
+
+                for ((pair, label, remoteFiles) in pairFiles) {
+                    val pairDir = File(modelRootDir(context), pair).apply { mkdirs() }
+                    for (rf in remoteFiles) {
+                        val fileExpected = rf.size.coerceAtLeast(1L)
+                        downloadFile(
+                            url = "$ATTACHMENTS_CDN/${rf.location}",
+                            target = File(pairDir, rf.name),
+                            expectedSize = fileExpected,
+                            onChunk = { fileFrac ->
+                                val downloaded = completedBytes + (fileFrac * fileExpected).toLong()
+                                val p = (downloaded.toFloat() / totalBytes).coerceIn(0f, 0.99f)
+                                _downloadProgress.value = DownloadProgress.Downloading(
+                                    pair = pair,
+                                    progress = p,
+                                    label = label,
+                                )
+                            },
+                        )
+                        completedBytes += fileExpected
+                        _downloadProgress.value = DownloadProgress.Downloading(
+                            pair = pair,
+                            progress = (completedBytes.toFloat() / totalBytes).coerceIn(0f, 0.99f),
+                            label = label,
+                        )
                     }
                 }
-                if (missing.isNotEmpty() || !File(modelRootDir(context), "registry.json").exists()) {
-                    writeRegistryJson(context)
-                }
-                _downloadProgress.value = DownloadProgress.Ready
-                Result.success(Unit)
-            } catch (t: Throwable) {
-                val msg = t.message ?: "Model download failed"
-                _downloadProgress.value = DownloadProgress.Error(msg)
-                Result.failure(t)
             }
+            if (missing.isNotEmpty() || !File(modelRootDir(context), "registry.json").exists()) {
+                writeRegistryJson(context)
+            }
+            _downloadProgress.value = DownloadProgress.Ready
+            Result.success(Unit)
+        } catch (t: Throwable) {
+            val msg = t.message ?: "Model download failed"
+            _downloadProgress.value = DownloadProgress.Error(msg)
+            Result.failure(t)
         }
     }
 
