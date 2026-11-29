@@ -884,13 +884,16 @@ fun BrowserScreen(
                                 }
                             },
                             onPageMeta = { title, domain, url ->
-                                loadedUrls[idx] = url
+                                val safeTitle = title.toWellFormed()
+                                val safeDomain = domain.toWellFormed()
+                                val safeUrl = url.toWellFormed()
+                                loadedUrls[idx] = safeUrl
                                 val current = tabs.getOrNull(idx) ?: tab
-                                val isLocal = url.startsWith("content://") || url.startsWith("file://")
-                                val resolvedDomain = if (isLocal) current.domain else domain
-                                val resolvedTitle = if (isLocal && title.isBlank()) current.title else title
-                                onUpdateTab(idx, current.copy(title = resolvedTitle, domain = resolvedDomain, url = url))
-                                if (!current.private && !isLocal) onRecordVisit(title, domain, url)
+                                val isLocal = safeUrl.startsWith("content://") || safeUrl.startsWith("file://")
+                                val resolvedDomain = if (isLocal) current.domain else safeDomain
+                                val resolvedTitle = if (isLocal && safeTitle.isBlank()) current.title else safeTitle
+                                onUpdateTab(idx, current.copy(title = resolvedTitle, domain = resolvedDomain, url = safeUrl))
+                                if (!current.private && !isLocal) onRecordVisit(safeTitle, safeDomain, safeUrl)
                             },
                             onDownload = ::startDownload,
                             onDownloadStart = ::showDownloadStarted,
@@ -3810,11 +3813,47 @@ private fun toUrl(
 private fun hostOf(url: String): String =
     runCatching { Uri.parse(url).host }.getOrNull() ?: ""
 
+private fun sanitizeUrlForDisplay(url: String): String {
+    val firstContentIndex = url.indexOfFirst { !it.isWhitespace() }
+    if (firstContentIndex == -1) return ""
+    val lastContentIndex = url.indexOfLast { !it.isWhitespace() }
+    val contentRange = firstContentIndex..lastContentIndex
+    return url.filterIndexed { index, ch ->
+        index in contentRange && (ch == ' ' || !ch.isWhitespace())
+    }
+}
+
+private fun String.toWellFormed(): String {
+    var result: StringBuilder? = null
+    var i = 0
+    while (i < length) {
+        val c = this[i]
+        if (i + 1 < length && Character.isSurrogatePair(c, this[i + 1])) {
+            result?.append(c)?.append(this[i + 1])
+            i += 2
+            continue
+        }
+        if (c.isSurrogate()) {
+            if (result == null) {
+                result = StringBuilder(length).append(this, 0, i)
+            }
+            result.append('\uFFFD')
+        } else {
+            result?.append(c)
+        }
+        i++
+    }
+    return result?.toString() ?: this
+}
+
 private fun displayAddress(url: String, domain: String): String {
     if (url.isBlank()) return domain
-    return url.substringAfter("://")
+    val sanitized = sanitizeUrlForDisplay(url)
+    if (sanitized.isEmpty()) return domain
+    return sanitized.substringAfter("://")
         .removePrefix("www.")
         .trimEnd('/')
+        .take(600)
 }
 
 private fun handleIntentUri(context: Context, view: WebView?, uriString: String): Boolean {
