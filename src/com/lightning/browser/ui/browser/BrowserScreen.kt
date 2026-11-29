@@ -857,7 +857,7 @@ fun BrowserScreen(
                                 if (barScrollBehavior == BrowserStore.BarScrollBehavior.ALWAYS_VISIBLE) return@BrowserPage
                                 val now = System.currentTimeMillis()
                                 if (now - lastToggle[0] > CHROME_SETTLE_MS && delta != 0) {
-                                    if (scrollY <= 0) {
+                                    if (scrollY <= 0 && delta < 0) {
                                         scrollAccumulator[0] = 0
                                         if (!chromeVisible) {
                                             lastToggle[0] = now
@@ -4132,12 +4132,14 @@ private class ScrollingGestureWebView(context: Context) : WebView(context) {
                         val currentScrollY = scrollY
                         val dy = ev.y - singleTouchLastY
                         val totalDown = ev.y - singleTouchStartY
-                        if (!singleTouchSwiped && kotlin.math.abs(totalDown) > touchSlop) {
+                        if (!singleTouchSwiped && totalDown > touchSlop) {
                             singleTouchSwiped = true
                             cfg.onWebViewSwipe()
                         }
                         if (currentScrollY == singleTouchLastScrollY && dy > 0f && totalDown > touchSlop) {
                             cfg.onScrolled(currentScrollY, -(dy.toInt().coerceAtLeast(1)))
+                        } else if (currentScrollY == singleTouchLastScrollY && dy < 0f && totalDown < -touchSlop) {
+                            cfg.onScrolled(currentScrollY, (-dy).toInt().coerceAtLeast(1))
                         }
                         singleTouchLastY = ev.y
                         singleTouchLastScrollY = currentScrollY
