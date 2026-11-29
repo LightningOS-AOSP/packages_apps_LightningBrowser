@@ -1,6 +1,11 @@
 package com.lightning.browser.ui.settings
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -86,6 +91,24 @@ fun TranslateLanguagesScreen(
     var estimatedAllBytes by remember { mutableStateOf<Long?>(null) }
 
     val downloadProgress by ModelRepository.downloadProgress.collectAsState()
+    var pendingDownloadAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        val action = pendingDownloadAction
+        pendingDownloadAction = null
+        action?.invoke()
+    }
+    fun runWithNotificationPermission(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingDownloadAction = action
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
 
     val totalStorage = remember(refreshTrigger, downloadingLang, downloadingAll) {
         ModelRepository.getTotalStorageSize(context)
@@ -358,7 +381,9 @@ fun TranslateLanguagesScreen(
                         onDownload = {
                             if (downloadingLang != null || downloadingAll) return@AvailableLanguageRow
                             haptics.confirm()
-                            ModelRepository.startDownloadLanguage(context, lang.code)
+                            runWithNotificationPermission {
+                                ModelRepository.startDownloadLanguage(context, lang.code)
+                            }
                         },
                     )
                 }
@@ -410,7 +435,10 @@ fun TranslateLanguagesScreen(
                 TextButton(
                     onClick = {
                         showDownloadAllConfirm = false
-                        ModelRepository.startDownloadAll(context, availableLanguages.map { it.code })
+                        val targets = availableLanguages.map { it.code }
+                        runWithNotificationPermission {
+                            ModelRepository.startDownloadAll(context, targets)
+                        }
                     },
                 ) {
                     Text(stringResource(R.string.translate_download_all), color = colors.primary)

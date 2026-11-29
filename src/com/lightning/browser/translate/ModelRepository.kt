@@ -364,6 +364,16 @@ object ModelRepository {
             if (missing.isNotEmpty() || !File(modelRootDir(context), "registry.json").exists()) {
                 writeRegistryJson(context)
             }
+            if (missing.isNotEmpty()) {
+                val bgTitle = if (missing.size > 2) {
+                    "Offline translation models"
+                } else {
+                    val firstPair = missing.first()
+                    val firstLabel = "${displayName(firstPair.substring(0, 2))} \u2192 ${displayName(firstPair.substring(2, 4))}"
+                    "Offline model ($firstLabel)"
+                }
+                BackgroundDownloadService.showCompleted(context, bgKey, bgTitle)
+            }
             _downloadProgress.value = DownloadProgress.Ready
             Result.success(Unit)
         } catch (t: Throwable) {

@@ -83,6 +83,8 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Search
+import com.lightning.browser.BackgroundDownloadService
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -542,6 +544,11 @@ fun BrowserScreen(
         }
     }
 
+    var pendingSiteNotification by remember { mutableStateOf<Pair<String, WebView>?>(null) }
+    val siteNotifyPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+
     fun proceedDownload(
         url: String,
         userAgent: String?,
@@ -922,6 +929,17 @@ fun BrowserScreen(
                             onBlocked = onBlocked,
                             onDnsResolved = onDnsResolved,
                             onPrintRequest = onPrintRequest,
+                            onRequestSiteNotification = { origin, wv ->
+                                val saved = BrowserStore.getSiteNotificationPermission(context, origin)
+                                if (saved != "default") {
+                                    wv.evaluateJavascript(
+                                        "window.__lightningResolveNotifyPerm && window.__lightningResolveNotifyPerm(${JSONObject.quote(saved)});",
+                                        null,
+                                    )
+                                } else {
+                                    pendingSiteNotification = origin to wv
+                                }
+                            },
                             onMailtoPrompt = { uri -> mailtoPromptUri = uri },
                             onVideoStateChanged = onVideoStateChanged,
                             scrollingScreenshotEnabled = scrollingScreenshotEnabled,
@@ -1195,6 +1213,48 @@ fun BrowserScreen(
                 )
             }
         }
+    }
+
+    pendingSiteNotification?.let { (origin, wv) ->
+        val host = remember(origin) {
+            runCatching { Uri.parse(origin).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: origin
+        }
+        AlertDialog(
+            onDismissRequest = {
+                BrowserStore.setSiteNotificationPermission(context, origin, "denied")
+                wv.evaluateJavascript("window.__lightningResolveNotifyPerm && window.__lightningResolveNotifyPerm('denied');", null)
+                pendingSiteNotification = null
+            },
+            title = { Text("Allow notifications?") },
+            text = { Text("$host wants to send you notifications.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        BrowserStore.setSiteNotificationPermission(context, origin, "granted")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            siteNotifyPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        wv.evaluateJavascript("window.__lightningResolveNotifyPerm && window.__lightningResolveNotifyPerm('granted');", null)
+                        pendingSiteNotification = null
+                    },
+                ) {
+                    Text("Allow", color = LightningTheme.colors.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        BrowserStore.setSiteNotificationPermission(context, origin, "denied")
+                        wv.evaluateJavascript("window.__lightningResolveNotifyPerm && window.__lightningResolveNotifyPerm('denied');", null)
+                        pendingSiteNotification = null
+                    },
+                ) {
+                    Text("Block", color = LightningTheme.colors.onSurfaceVariant)
+                }
+            },
+        )
     }
 
     duplicateDownload?.let { prompt ->
@@ -2150,6 +2210,7 @@ private fun BrowserPage(
     onDnsResolved: () -> Unit,
     onHttpError: (String, Int) -> Unit,
     onPrintRequest: () -> Unit,
+    onRequestSiteNotification: (String, WebView) -> Unit = { _, _ -> },
     onMailtoPrompt: (Uri) -> Unit,
     onVideoStateChanged: (Boolean, Int, Int) -> Unit,
     scrollingScreenshotEnabled: Boolean,
@@ -2291,6 +2352,31 @@ private fun BrowserPage(
                     },
                     "LightningPrintBridge",
                 )
+                addJavascriptInterface(
+                    object {
+                        @JavascriptInterface
+                        @Keep
+                        fun requestPermission(origin: String?) {
+                            val o = origin?.takeIf { it.isNotBlank() } ?: return
+                            post { config.onRequestSiteNotification(o, this@apply) }
+                        }
+
+                        @JavascriptInterface
+                        @Keep
+                        fun show(origin: String?, title: String?, body: String?, tag: String?) {
+                            val o = origin?.takeIf { it.isNotBlank() } ?: return
+                            if (BrowserStore.getSiteNotificationPermission(context, o) != "granted") return
+                            BackgroundDownloadService.showSiteNotification(
+                                context = context,
+                                origin = o,
+                                title = title.orEmpty(),
+                                body = body.orEmpty(),
+                                tag = tag.orEmpty(),
+                            )
+                        }
+                    },
+                    "LightningNotifyBridge",
+                )
                 setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
                     config.onScrolled(scrollY, scrollY - oldScrollY)
                 }
@@ -2315,8 +2401,11 @@ private fun BrowserPage(
                 webChromeClient = object : WebChromeClient() {
                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                         config.onProgress(newProgress)
-                        if (newProgress >= 25 && view != null && !config.desktopMode) {
-                            view.evaluateJavascript(ENABLE_ZOOM_SCRIPT, null)
+                        if (newProgress >= 25 && view != null) {
+                            if (!config.desktopMode) {
+                                view.evaluateJavascript(ENABLE_ZOOM_SCRIPT, null)
+                            }
+                            injectNotificationPolyfill(context, view, view.url)
                         }
                     }
 
@@ -2564,6 +2653,7 @@ private fun BrowserPage(
                             "window.print = function() { if (window.LightningPrintBridge) window.LightningPrintBridge.print(); };",
                             null,
                         )
+                        if (view != null) injectNotificationPolyfill(context, view, url)
                         if (config.adBlocking) view?.evaluateJavascript(CosmeticFilter.SCRIPT, null)
                     }
 
@@ -2640,6 +2730,7 @@ private fun BrowserPage(
                             "window.print = function() { if (window.LightningPrintBridge) window.LightningPrintBridge.print(); };",
                             null,
                         )
+                        if (view != null) injectNotificationPolyfill(context, view, url)
                         if (config.adBlocking) view?.evaluateJavascript(CosmeticFilter.SCRIPT, null)
                         val current = config.tab
                         val host = runCatching { Uri.parse(url).host }.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.domain
@@ -2732,6 +2823,7 @@ private fun BrowserPage(
                 config.onDnsResolved = onDnsResolved
                 config.onHttpError = onHttpError
                 config.onPrintRequest = onPrintRequest
+                config.onRequestSiteNotification = onRequestSiteNotification
                 config.onMailtoPrompt = onMailtoPrompt
                 config.scrollingScreenshotEnabled = scrollingScreenshotEnabled
                 config.screenshotTrigger = screenshotTrigger
@@ -3843,6 +3935,70 @@ private fun handleIntentUri(context: Context, view: WebView?, uriString: String)
         view?.post { view.loadUrl(fallbackUrl) }
     }
     return true
+}
+
+private fun injectNotificationPolyfill(context: Context, view: WebView, url: String?) {
+    val uri = url?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return
+    val scheme = uri.scheme?.lowercase() ?: return
+    if (scheme != "http" && scheme != "https") return
+    val authority = uri.authority ?: return
+    val origin = "$scheme://$authority"
+    val perm = BrowserStore.getSiteNotificationPermission(context, origin)
+    val quotedPerm = JSONObject.quote(perm)
+    val js = """
+        (function() {
+            var perm = $quotedPerm;
+            if (window.Notification && window.Notification._lightningPatched) {
+                if (window.Notification._setPerm) window.Notification._setPerm(perm);
+                return;
+            }
+            var _waiters = [];
+            function LightningNotification(title, opts) {
+                opts = opts || {};
+                this.title = String(title || '');
+                this.body = String(opts.body || '');
+                this.tag = String(opts.tag || '');
+                if (LightningNotification.permission === 'granted' && window.LightningNotifyBridge) {
+                    window.LightningNotifyBridge.show(location.origin, this.title, this.body, this.tag);
+                }
+            }
+            LightningNotification._lightningPatched = true;
+            LightningNotification._setPerm = function(p) {
+                LightningNotification.permission = p;
+            };
+            LightningNotification.permission = perm;
+            LightningNotification.maxActions = 0;
+            LightningNotification.prototype.close = function() {};
+            LightningNotification.requestPermission = function(cb) {
+                return new Promise(function(resolve) {
+                    var finish = function(res) {
+                        LightningNotification.permission = res;
+                        if (typeof cb === 'function') { try { cb(res); } catch (_) {} }
+                        resolve(res);
+                    };
+                    if (LightningNotification.permission !== 'default') {
+                        finish(LightningNotification.permission);
+                        return;
+                    }
+                    _waiters.push(finish);
+                    if (window.LightningNotifyBridge) {
+                        window.LightningNotifyBridge.requestPermission(location.origin);
+                    } else {
+                        finish('denied');
+                    }
+                });
+            };
+            window.__lightningResolveNotifyPerm = function(res) {
+                LightningNotification.permission = res;
+                while (_waiters.length) {
+                    var fn = _waiters.shift();
+                    try { fn(res); } catch (_) {}
+                }
+            };
+            window.Notification = LightningNotification;
+        })();
+    """.trimIndent()
+    view.evaluateJavascript(js, null)
 }
 
 @Composable

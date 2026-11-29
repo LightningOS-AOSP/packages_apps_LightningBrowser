@@ -78,6 +78,7 @@ object BrowserStore {
     private const val KEY_CLIPBOARD_PROMPT = "clipboard_url_prompt"
     private const val KEY_WAYBACK_FALLBACK = "wayback_fallback"
     private const val KEY_TRANSLATE_ENABLED = "translate_enabled"
+    private const val KEY_SITE_NOTIFICATION_PERMS = "site_notification_perms"
     private const val KEY_DUPLICATE_TAB_WARNING = "duplicate_tab_warning"
     private const val KEY_RECENTLY_CLOSED_ENABLED = "recently_closed_enabled"
     private const val KEY_DL_SAVE_FOLDER = "dl_save_folder"
@@ -438,6 +439,23 @@ object BrowserStore {
 
     fun saveTranslateEnabled(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_TRANSLATE_ENABLED, value).apply()
+    }
+
+    fun getSiteNotificationPermission(context: Context, origin: String): String {
+        val raw = prefs(context).getString(KEY_SITE_NOTIFICATION_PERMS, null) ?: return "default"
+        val perm = runCatching { JSONObject(raw).optString(origin, "default") }.getOrDefault("default")
+        return if (perm == "granted" || perm == "denied") perm else "default"
+    }
+
+    fun setSiteNotificationPermission(context: Context, origin: String, permission: String) {
+        val raw = prefs(context).getString(KEY_SITE_NOTIFICATION_PERMS, null)
+        val obj = runCatching { if (raw != null) JSONObject(raw) else JSONObject() }.getOrElse { JSONObject() }
+        obj.put(origin, permission)
+        prefs(context).edit().putString(KEY_SITE_NOTIFICATION_PERMS, obj.toString()).apply()
+    }
+
+    fun clearSiteNotificationPermissions(context: Context) {
+        prefs(context).edit().remove(KEY_SITE_NOTIFICATION_PERMS).apply()
     }
 
     fun loadDuplicateTabWarningEnabled(context: Context): Boolean =

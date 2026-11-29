@@ -280,6 +280,7 @@ object BrowserDownloads {
                             ),
                         )
                         tasks.remove(task.id)
+                        BackgroundDownloadService.showCompleted(appContext, bgKey, task.fileName)
                     } else {
                         task.failed = true
                         task.state = DownloadState.COMPLETE

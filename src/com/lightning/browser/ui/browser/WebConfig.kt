@@ -56,6 +56,7 @@ class WebConfig(
     var onDnsResolved: () -> Unit = {}
     var onHttpError: (url: String, statusCode: Int) -> Unit = { _, _ -> }
     var onPrintRequest: () -> Unit = {}
+    var onRequestSiteNotification: (String, android.webkit.WebView) -> Unit = { _, _ -> }
     var onMailtoPrompt: (Uri) -> Unit = {}
     var onOpenMedia: (url: String, title: String) -> Unit = { _, _ -> }
     var onVideoStateChanged: (playing: Boolean, width: Int, height: Int) -> Unit = { _, _, _ -> }
