@@ -2649,6 +2649,7 @@ fun LightningBrowserRoot(
                 style = quickArcStyle,
                 arcSize = quickArcSize,
                 items = quickArcItems,
+                unified = isUnifiedBottom,
                 onDismiss = { showQuickArc = false },
                 onSelectAction = { action ->
                     showQuickArc = false
