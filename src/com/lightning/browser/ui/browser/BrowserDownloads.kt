@@ -763,12 +763,36 @@ object BrowserDownloads {
         resolveDownloadUri(context, item)?.first?.toString()
 
     fun openDownload(context: Context, item: DownloadItem) {
-        val (uri, mime) = resolveDownloadUri(context, item) ?: run {
+        val (uri, resolvedMime) = resolveDownloadUri(context, item) ?: run {
             locateDownload(context, item)
             return
         }
+        val isApk = item.title.endsWith(".apk", ignoreCase = true) ||
+            resolvedMime.equals("application/vnd.android.package-archive", ignoreCase = true)
+        if (isApk) {
+            if (!context.packageManager.canRequestPackageInstalls()) {
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { context.startActivity(permIntent) }
+                return
+            }
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                context.startActivity(installIntent)
+            }.onFailure {
+                locateDownload(context, item)
+            }
+            return
+        }
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, mime)
+            setDataAndType(uri, resolvedMime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching {
