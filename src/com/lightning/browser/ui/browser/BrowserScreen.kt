@@ -868,8 +868,14 @@ fun BrowserScreen(
                                         scrollAccumulator[0] += delta
                                         if (scrollAccumulator[0] > CHROME_SCROLL_THRESHOLD && chromeVisible) {
                                             scrollAccumulator[0] = 0
-                                            lastToggle[0] = now
-                                            onChromeVisibleChange(false)
+                                            val nowUptime = android.os.SystemClock.uptimeMillis()
+                                            val cfg = webViews[idx]?.tag as? WebConfig
+                                            val userRecentlyTouched = cfg != null && (nowUptime - cfg.lastUserTouchAt) < 1500L
+                                            val scrollHideSuppressed = cfg != null && nowUptime < cfg.suppressScrollHideUntil
+                                            if (userRecentlyTouched && !scrollHideSuppressed) {
+                                                lastToggle[0] = now
+                                                onChromeVisibleChange(false)
+                                            }
                                         } else if (scrollAccumulator[0] < -CHROME_SCROLL_THRESHOLD && !chromeVisible) {
                                             scrollAccumulator[0] = 0
                                             lastToggle[0] = now
@@ -2603,6 +2609,7 @@ private fun BrowserPage(
 
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
+                        config.suppressScrollHideUntil = android.os.SystemClock.uptimeMillis() + 1200L
                         config.onFavicon(favicon)
                         TranslationManager.onPageStarted(config.tab.id, url)
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
@@ -4107,6 +4114,7 @@ private class ScrollingGestureWebView(context: Context) : WebView(context) {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val cfg = tag as? WebConfig
         if (cfg == null || !cfg.isActive) return false
+        cfg.lastUserTouchAt = android.os.SystemClock.uptimeMillis()
 
         if (ev.pointerCount == 1) {
             when (ev.actionMasked) {

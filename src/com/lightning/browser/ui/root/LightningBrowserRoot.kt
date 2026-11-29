@@ -1545,6 +1545,8 @@ fun LightningBrowserRoot(
         }
     }
 
+    var lastBarInteractionToken by remember { mutableStateOf(0L) }
+
     BackHandler(enabled = showQuickArc) {
         showQuickArc = false
     }
@@ -1558,6 +1560,10 @@ fun LightningBrowserRoot(
             LightningScreen.BROWSER -> {
                 val view = webViews[activeIndex]
                 if (view?.canGoBack() == true) {
+                    (view.tag as? com.lightning.browser.ui.browser.WebConfig)?.let { cfg ->
+                        cfg.suppressScrollHideUntil = android.os.SystemClock.uptimeMillis() + 1500L
+                    }
+                    if (chromeVisible) lastBarInteractionToken++
                     view.goBack()
                 } else {
                     captureTabThumbnail(activeIndex)
@@ -1625,7 +1631,6 @@ fun LightningBrowserRoot(
                 BrowserStore.BarScrollBehavior.HIDE_BOTH,
                 BrowserStore.BarScrollBehavior.TOP_ALWAYS -> chromeVisible
             }
-    var lastBarInteractionToken by remember { mutableStateOf(0L) }
     val rootTranslateStates by TranslationManager.tabStates.collectAsState()
     val rootTranslateState = tabs.getOrNull(activeIndex)?.id?.let { rootTranslateStates[it] }
         ?: TabTranslationState.Idle

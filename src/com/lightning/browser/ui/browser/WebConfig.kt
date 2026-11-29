@@ -63,4 +63,6 @@ class WebConfig(
     var onWebViewTouch: () -> Unit = {}
     var onWebViewSwipe: () -> Unit = {}
     var onFavicon: (Bitmap?) -> Unit = {}
+    var lastUserTouchAt: Long = 0L
+    var suppressScrollHideUntil: Long = 0L
 }
