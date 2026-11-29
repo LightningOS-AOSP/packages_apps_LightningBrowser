@@ -4,8 +4,9 @@
     }
 
     const SKIP_TAGS = new Set([
-        "SCRIPT", "STYLE", "NOSCRIPT", "CODE", "PRE", "SVG", "CANVAS",
-        "TEXTAREA", "INPUT", "SELECT", "OPTION", "MATH", "IFRAME", "AUDIO", "VIDEO"
+        "SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "LINK", "META", "BASE", "HEAD",
+        "CODE", "PRE", "SVG", "CANVAS", "TEXTAREA", "INPUT", "SELECT", "OPTION",
+        "MATH", "IFRAME", "AUDIO", "VIDEO"
     ]);
 
     const STRUCTURAL_BLOCKS = new Set([
@@ -15,6 +16,8 @@
     ]);
 
     const originalHtmlMap = new WeakMap();
+    let translatedHtmlMap = new WeakMap();
+    let cachedPair = "";
     const nodeById = new Map();
     const idByNode = new WeakMap();
     const queuedIds = new Set();
@@ -56,7 +59,7 @@
             }
 
             const text = (el.innerText || el.textContent || "").trim();
-            if (!hasBlock && text.length > 0) {
+            if (!hasBlock && text.length > 0 && el !== document.body) {
                 units.push(el);
                 return;
             }
@@ -126,6 +129,11 @@
 
     function start(tabId, from, to) {
         stopObservers();
+        const pairKey = from + "->" + to;
+        if (cachedPair !== pairKey) {
+            translatedHtmlMap = new WeakMap();
+            cachedPair = pairKey;
+        }
         currentTabId = tabId;
         currentFrom = from;
         currentTo = to;
@@ -148,7 +156,23 @@
                     restNodes.push(n);
                 }
             }
-            const nodes = visibleNodes.concat(restNodes);
+            const ordered = visibleNodes.concat(restNodes);
+            const nodes = [];
+            let restoredCount = 0;
+            for (let i = 0; i < ordered.length; i++) {
+                const n = ordered[i];
+                const cached = translatedHtmlMap.get(n);
+                if (cached !== undefined && originalHtmlMap.has(n)) {
+                    n.innerHTML = cached;
+                    translatedIds.add(assignId(n));
+                    restoredCount++;
+                } else {
+                    nodes.push(n);
+                }
+            }
+            if (restoredCount > 0) {
+                post({ type: "restored", tabId, from, to });
+            }
 
             const initialCount = Math.min(8, nodes.length);
             for (let i = 0; i < initialCount; i++) {
@@ -208,11 +232,21 @@
         for (const item of items) {
             const node = nodeById.get(item.id);
             if (node && item.html !== undefined) {
-                if (node.isConnected) {
+                if (node.isConnected && node !== document.body && node !== document.documentElement) {
                     if (!originalHtmlMap.has(node)) {
                         originalHtmlMap.set(node, node.innerHTML);
                     }
+                    const origLinks = Array.from(node.querySelectorAll("a[href]")).map((a) => a.getAttribute("href"));
+                    translatedHtmlMap.set(node, item.html);
                     node.innerHTML = item.html;
+                    if (origLinks.length > 0) {
+                        const newLinks = node.querySelectorAll("a[href]");
+                        for (let i = 0; i < newLinks.length && i < origLinks.length; i++) {
+                            if (origLinks[i] !== null) {
+                                newLinks[i].setAttribute("href", origLinks[i]);
+                            }
+                        }
+                    }
                 }
                 translatedIds.add(item.id);
                 queuedIds.delete(item.id);

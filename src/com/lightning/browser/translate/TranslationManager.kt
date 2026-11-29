@@ -1,6 +1,7 @@
 package com.lightning.browser.translate
 
 import android.content.Context
+import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +36,13 @@ object TranslationManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val tabWebViews = ConcurrentHashMap<String, WebView>()
     private val lastDetectedLangs = ConcurrentHashMap<String, String>()
+    private val tabHosts = ConcurrentHashMap<String, String>()
+    private val autoTranslateHosts = ConcurrentHashMap<String, Pair<String, String>>()
     private val _tabStates = MutableStateFlow<Map<String, TabTranslationState>>(emptyMap())
+
+    private fun hostOf(url: String?): String? =
+        if (url.isNullOrBlank()) null
+        else runCatching { Uri.parse(url).host?.lowercase()?.takeIf { it.isNotBlank() } }.getOrNull()
     val tabStates: StateFlow<Map<String, TabTranslationState>> = _tabStates.asStateFlow()
 
     @Volatile
@@ -97,8 +104,9 @@ object TranslationManager {
         )
     }
 
-    fun onPageStarted(tabId: String) {
+    fun onPageStarted(tabId: String, url: String? = null) {
         tabWebViews[tabId]?.evaluateJavascript("window.__lightningTranslator && window.__lightningTranslator.stop();", null)
+        hostOf(url)?.let { tabHosts[tabId] = it }
         lastDetectedLangs.remove(tabId)
         updateState(tabId, TabTranslationState.Idle)
     }
@@ -112,12 +120,19 @@ object TranslationManager {
         }
     }
 
-    fun detectPageLanguage(context: Context, tabId: String) {
+    fun detectPageLanguage(context: Context, tabId: String, url: String? = null) {
+        val host = hostOf(url ?: tabWebViews[tabId]?.url)?.also { tabHosts[tabId] = it } ?: tabHosts[tabId]
         val current = _tabStates.value[tabId]
         if (current is TabTranslationState.Translating ||
             current is TabTranslationState.Downloading ||
             current is TabTranslationState.Translated
         ) return
+        val savedPair = host?.let { autoTranslateHosts[it] }
+        if (savedPair != null) {
+            lastDetectedLangs[tabId] = savedPair.first
+            startTranslation(context.applicationContext, tabId, savedPair.first, savedPair.second)
+            return
+        }
         val webView = tabWebViews[tabId] ?: return
         executeLanguageDetection(context.applicationContext, tabId, webView, isRetry = false)
     }
@@ -221,13 +236,24 @@ object TranslationManager {
     }
 
     fun stopTab(tabId: String) {
+        val host = tabHosts[tabId] ?: hostOf(tabWebViews[tabId]?.url)
+        host?.let { autoTranslateHosts.remove(it) }
         tabWebViews[tabId]?.evaluateJavascript("window.__lightningTranslator && window.__lightningTranslator.showOriginal();", null)
         updateState(tabId, TabTranslationState.Idle)
     }
 
     private fun handleTabMessage(context: Context, tabId: String, raw: String) {
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
-        if (json.optString("type") != "batch") return
+        val type = json.optString("type")
+        if (type == "restored") {
+            val from = json.optString("from")
+            val to = json.optString("to")
+            if (from.isNotBlank() && to.isNotBlank() && _tabStates.value[tabId] !is TabTranslationState.Idle) {
+                updateState(tabId, TabTranslationState.Translated(from, to, showingOriginal = false, bannerHidden = true))
+            }
+            return
+        }
+        if (type != "batch") return
         val from = json.optString("from")
         val to = json.optString("to")
         val items = json.optJSONArray("items") ?: return
@@ -275,6 +301,8 @@ object TranslationManager {
             return
         }
 
+        val host = tabHosts[tabId] ?: hostOf(tabWebViews[tabId]?.url)?.also { tabHosts[tabId] = it }
+        host?.let { autoTranslateHosts[it] = from to to }
         updateState(tabId, TabTranslationState.Translating(from, to))
         BergamotEngine.warmup(context.applicationContext)
         scope.launch {
@@ -290,7 +318,9 @@ object TranslationManager {
 
             result.onSuccess {
                 if (_tabStates.value[tabId] is TabTranslationState.Idle) return@onSuccess
-                updateState(tabId, TabTranslationState.Translating(from, to))
+                val host = tabHosts[tabId] ?: hostOf(tabWebViews[tabId]?.url)?.also { tabHosts[tabId] = it }
+        host?.let { autoTranslateHosts[it] = from to to }
+        updateState(tabId, TabTranslationState.Translating(from, to))
                 val wv = tabWebViews[tabId]
                 val script = domScript(context)
                 val startCmd = "window.__lightningTranslator && window.__lightningTranslator.start(${JSONObject.quote(tabId)}, ${JSONObject.quote(from)}, ${JSONObject.quote(to)});"

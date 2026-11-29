@@ -2559,7 +2559,7 @@ private fun BrowserPage(
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
                         config.onFavicon(favicon)
-                        TranslationManager.onPageStarted(config.tab.id)
+                        TranslationManager.onPageStarted(config.tab.id, url)
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
                             val parsed = runCatching { Uri.parse(url) }.getOrNull()
                             val lastSeg = parsed?.lastPathSegment.orEmpty()
@@ -2645,7 +2645,7 @@ private fun BrowserPage(
                             config.onReadingTime(null)
                             scheduleReadingTime(view, url)
                             if (url.startsWith("http://", true) || url.startsWith("https://", true)) {
-                                TranslationManager.detectPageLanguage(context, config.tab.id)
+                                TranslationManager.detectPageLanguage(context, config.tab.id, url)
                             }
                         }
                     }
@@ -2694,7 +2694,7 @@ private fun BrowserPage(
                         )
                         config.onNavChange(view?.canGoBack() ?: false, view?.canGoForward() ?: false)
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
-                            TranslationManager.detectPageLanguage(context, config.tab.id)
+                            TranslationManager.detectPageLanguage(context, config.tab.id, url)
                         }
                     }
 
