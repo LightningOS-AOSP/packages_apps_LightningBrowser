@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -79,12 +80,15 @@ fun TranslateLanguagesScreen(
     var searchQuery by remember { mutableStateOf("") }
     var refreshTrigger by remember { mutableStateOf(0) }
     var downloadingLang by remember { mutableStateOf<String?>(null) }
+    var downloadingAll by remember { mutableStateOf(false) }
     var pendingDeleteLang by remember { mutableStateOf<LanguageInfo?>(null) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
+    var showDownloadAllConfirm by remember { mutableStateOf(false) }
+    var estimatedAllBytes by remember { mutableStateOf<Long?>(null) }
 
     val downloadProgress by ModelRepository.downloadProgress.collectAsState()
 
-    val totalStorage = remember(refreshTrigger, downloadingLang) {
+    val totalStorage = remember(refreshTrigger, downloadingLang, downloadingAll) {
         ModelRepository.getTotalStorageSize(context)
     }
 
@@ -92,12 +96,26 @@ fun TranslateLanguagesScreen(
         ModelRepository.supportedLanguages.filter { it.code != "en" }
     }
 
-    val downloadedLanguages = remember(refreshTrigger, downloadingLang) {
+    val downloadedLanguages = remember(refreshTrigger, downloadingLang, downloadingAll) {
         allLanguages.filter { it.code != downloadingLang && ModelRepository.isLanguageDownloaded(context, it.code) }
     }
 
-    val availableLanguages = remember(refreshTrigger, downloadingLang) {
+    val availableLanguages = remember(refreshTrigger, downloadingLang, downloadingAll) {
         allLanguages.filter { it.code == downloadingLang || !ModelRepository.isLanguageDownloaded(context, it.code) }
+    }
+
+    LaunchedEffect(showDownloadAllConfirm, availableLanguages) {
+        if (showDownloadAllConfirm) {
+            val missingCount = availableLanguages
+                .flatMap { ModelRepository.pairsForLanguage(it.code) }
+                .distinct()
+                .count { !ModelRepository.isPairDownloaded(context, it) }
+            estimatedAllBytes = missingCount * 20L * 1024L * 1024L
+            estimatedAllBytes = ModelRepository.estimateMissingDownloadBytes(
+                context,
+                availableLanguages.map { it.code },
+            )
+        }
     }
 
     val filteredDownloaded = remember(downloadedLanguages, searchQuery) {
@@ -164,30 +182,71 @@ fun TranslateLanguagesScreen(
                         )
                     }
                 }
-                if (downloadedLanguages.isNotEmpty()) {
+                if (downloadingAll) {
+                    val allProgress = (downloadProgress as? DownloadProgress.Downloading)?.progress ?: 0f
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = stringResource(R.string.translate_downloading_all, (allProgress * 100).toInt()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { allProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp),
+                        color = colors.primary,
+                        trackColor = colors.surfaceContainerHighest,
+                    )
+                } else if (downloadedLanguages.isNotEmpty() || availableLanguages.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
                     Row(
                         horizontalArrangement = Arrangement.End,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        TextButton(
-                            onClick = {
-                                haptics.confirm()
-                                showDeleteAllConfirm = true
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.translate_delete_all),
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
+                        if (availableLanguages.isNotEmpty() && downloadingLang == null) {
+                            TextButton(
+                                onClick = {
+                                    haptics.confirm()
+                                    showDownloadAllConfirm = true
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Download,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.translate_download_all),
+                                    color = colors.primary,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                        if (downloadedLanguages.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    haptics.confirm()
+                                    showDeleteAllConfirm = true
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.translate_delete_all),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
                         }
                     }
                 }
@@ -294,11 +353,11 @@ fun TranslateLanguagesScreen(
                     AvailableLanguageRow(
                         language = lang,
                         isDownloading = isDownloading,
-                        downloadEnabled = downloadingLang == null,
+                        downloadEnabled = downloadingLang == null && !downloadingAll,
                         progress = progress,
                         shape = shape,
                         onDownload = {
-                            if (downloadingLang != null) return@AvailableLanguageRow
+                            if (downloadingLang != null || downloadingAll) return@AvailableLanguageRow
                             haptics.confirm()
                             downloadingLang = lang.code
                             scope.launch {
@@ -332,6 +391,45 @@ fun TranslateLanguagesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteLang = null }) {
+                    Text(stringResource(R.string.dns_custom_cancel), color = colors.primary)
+                }
+            },
+        )
+    }
+
+    // Download all languages confirmation dialog
+    if (showDownloadAllConfirm) {
+        val sizeText = formatSize(estimatedAllBytes ?: (availableLanguages.size * 40L * 1024L * 1024L))
+        AlertDialog(
+            onDismissRequest = { showDownloadAllConfirm = false },
+            title = { Text(stringResource(R.string.translate_download_all_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.translate_download_all_confirm_msg,
+                        availableLanguages.size,
+                        sizeText,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDownloadAllConfirm = false
+                        downloadingAll = true
+                        val targets = availableLanguages.map { it.code }
+                        scope.launch {
+                            ModelRepository.downloadAllLanguages(context, targets)
+                            downloadingAll = false
+                            refreshTrigger++
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.translate_download_all), color = colors.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDownloadAllConfirm = false }) {
                     Text(stringResource(R.string.dns_custom_cancel), color = colors.primary)
                 }
             },

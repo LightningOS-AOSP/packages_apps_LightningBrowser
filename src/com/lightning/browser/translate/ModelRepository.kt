@@ -201,6 +201,53 @@ object ModelRepository {
         }
     }
 
+    suspend fun downloadAllLanguages(context: Context, langs: List<String>): Result<Unit> {
+        val pairs = langs.flatMap { pairsForLanguage(it) }.distinct()
+        if (pairs.isEmpty()) {
+            _downloadProgress.value = DownloadProgress.Ready
+            return Result.success(Unit)
+        }
+        return withContext(Dispatchers.IO) {
+            downloadPairs(context, pairs)
+        }
+    }
+
+    suspend fun estimateMissingDownloadBytes(context: Context, langs: List<String>): Long =
+        withContext(Dispatchers.IO) {
+            val missing = langs.flatMap { pairsForLanguage(it) }
+                .distinct()
+                .filter { !isPairDownloaded(context, it) }
+                .toSet()
+            if (missing.isEmpty()) return@withContext 0L
+            val exact = runCatching {
+                val conn = (URL(RECORDS_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                }
+                val body = try {
+                    if (conn.responseCode !in 200..299) return@runCatching -1L
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } finally {
+                    conn.disconnect()
+                }
+                val data = JSONObject(body).optJSONArray("data") ?: return@runCatching -1L
+                val seen = HashSet<String>()
+                var sum = 0L
+                for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val pair = item.optString("fromLang") + item.optString("toLang")
+                    if (pair !in missing) continue
+                    val fileType = item.optString("fileType")
+                    if (fileType !in setOf("model", "vocab", "srcvocab", "trgvocab", "lex")) continue
+                    if (!seen.add("$pair:$fileType")) continue
+                    val att = item.optJSONObject("attachment") ?: continue
+                    sum += att.optLong("size", 0L)
+                }
+                sum.takeIf { it > 0L } ?: -1L
+            }.getOrDefault(-1L)
+            if (exact > 0L) exact else missing.size * 20L * 1024L * 1024L
+        }
+
     suspend fun ensureModels(context: Context, from: String, to: String): Result<Unit> {
         val pairs = requiredPairs(from, to)
         if (pairs.isEmpty()) {

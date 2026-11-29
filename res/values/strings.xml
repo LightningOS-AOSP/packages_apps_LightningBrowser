@@ -69,6 +69,10 @@
     <string name="translate_search_placeholder">Search languages…</string>
     <string name="translate_privacy_notice">Translation models run 100% on-device. No page content ever leaves your phone.</string>
     <string name="translate_delete_all">Delete all</string>
+    <string name="translate_download_all">Download all</string>
+    <string name="translate_download_all_confirm_title">Download all languages?</string>
+    <string name="translate_download_all_confirm_msg">This will download %1$d remaining languages and use %2$s of disk space on your device for offline translation.</string>
+    <string name="translate_downloading_all">Downloading all languages (%1$d%%)…</string>
     <string name="translate_delete_confirm_title">Delete language model?</string>
     <string name="translate_delete_confirm_msg">Delete the offline model for %1$s? You will need an internet connection to translate this language again.</string>
     <string name="translate_delete_all_confirm_title">Delete all models?</string>
