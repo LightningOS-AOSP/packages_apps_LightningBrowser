@@ -29,11 +29,12 @@ import java.util.concurrent.ConcurrentHashMap
 object BergamotEngine {
 
     private const val ENGINE_URL = "https://appassets.androidplatform.net/assets/translator/engine.html"
-    private const val IDLE_TIMEOUT_MS = 60_000L
+    private const val IDLE_TIMEOUT_MS = 300_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val initMutex = Mutex()
     private val pendingRequests = ConcurrentHashMap<String, CompletableDeferred<JSONArray>>()
+    private val requestTabs = ConcurrentHashMap<String, String>()
 
     private var engineWebView: WebView? = null
     private var replyProxy: JavaScriptReplyProxy? = null
@@ -104,11 +105,13 @@ object BergamotEngine {
             "ready" -> readyDeferred?.complete(Unit)
             "translated" -> {
                 val reqId = json.optString("requestId")
+                requestTabs.remove(reqId)
                 val items = json.optJSONArray("items") ?: JSONArray()
                 pendingRequests.remove(reqId)?.complete(items)
             }
             "error" -> {
                 val reqId = json.optString("requestId")
+                requestTabs.remove(reqId)
                 val msg = json.optString("message", "Translation error")
                 pendingRequests.remove(reqId)?.completeExceptionally(IllegalStateException(msg))
             }
@@ -119,6 +122,22 @@ object BergamotEngine {
         if (engineWebView != null && replyProxy != null) return
         scope.launch {
             runCatching { ensureEngine(context) }
+        }
+    }
+
+    fun cancelTab(tabId: String) {
+        val toCancel = requestTabs.entries.filter { it.value == tabId }.map { it.key }
+        toCancel.forEach { reqId ->
+            requestTabs.remove(reqId)
+            pendingRequests.remove(reqId)?.completeExceptionally(IllegalStateException("removed by filter"))
+        }
+        runCatching {
+            replyProxy?.postMessage(
+                JSONObject()
+                    .put("type", "cancelTab")
+                    .put("tabId", tabId)
+                    .toString(),
+            )
         }
     }
 
@@ -133,6 +152,7 @@ object BergamotEngine {
         val proxy = ensureEngine(context)
         val requestId = UUID.randomUUID().toString()
         val deferred = CompletableDeferred<JSONArray>()
+        requestTabs[requestId] = tabId
         pendingRequests[requestId] = deferred
 
         val payload = JSONObject()
@@ -180,6 +200,7 @@ object BergamotEngine {
             it.completeExceptionally(IllegalStateException("Engine released"))
         }
         pendingRequests.clear()
+        requestTabs.clear()
         engineWebView?.let { wv ->
             runCatching {
                 wv.stopLoading()

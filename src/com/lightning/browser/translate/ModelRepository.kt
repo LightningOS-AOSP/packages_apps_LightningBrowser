@@ -13,6 +13,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 sealed class DownloadProgress {
     data object Idle : DownloadProgress()
@@ -104,6 +105,7 @@ object ModelRepository {
 
     private val _downloadProgress = MutableStateFlow<DownloadProgress>(DownloadProgress.Idle)
     val downloadProgress: StateFlow<DownloadProgress> = _downloadProgress.asStateFlow()
+    private val verifiedPairs = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
     var registryStamp: String = "0"
@@ -128,12 +130,15 @@ object ModelRepository {
     }
 
     fun isPairDownloaded(context: Context, pair: String): Boolean {
+        if (pair in verifiedPairs) return true
         val dir = File(modelRootDir(context), pair)
         if (!dir.exists()) return false
         val files = dir.listFiles()?.map { it.name }.orEmpty()
-        return files.any { it.startsWith("model.") } &&
+        val ok = files.any { it.startsWith("model.") } &&
             files.any { it.startsWith("vocab.") || it.startsWith("srcvocab.") } &&
             files.any { it.startsWith("lex.") }
+        if (ok) verifiedPairs.add(pair)
+        return ok
     }
 
     fun pairsForLanguage(lang: String): List<String> =
@@ -168,12 +173,14 @@ object ModelRepository {
     fun deleteLanguage(context: Context, lang: String) {
         val root = modelRootDir(context)
         pairsForLanguage(lang).forEach { pair ->
+            verifiedPairs.remove(pair)
             File(root, pair).deleteRecursively()
         }
         writeRegistryJson(context)
     }
 
     fun deleteAllLanguages(context: Context) {
+        verifiedPairs.clear()
         val root = modelRootDir(context)
         root.listFiles()?.forEach { file ->
             if (file.isDirectory) file.deleteRecursively()
@@ -239,14 +246,17 @@ object ModelRepository {
             }
         }
 
-    suspend fun ensureModels(context: Context, from: String, to: String): Result<Unit> =
-        withContext(Dispatchers.IO) {
-            val pairs = requiredPairs(from, to)
-            if (pairs.isEmpty()) {
-                val msg = "Unsupported language pair: $from to $to"
-                _downloadProgress.value = DownloadProgress.Error(msg)
-                return@withContext Result.failure(IllegalArgumentException(msg))
-            }
+    suspend fun ensureModels(context: Context, from: String, to: String): Result<Unit> {
+        val pairs = requiredPairs(from, to)
+        if (pairs.isEmpty()) {
+            val msg = "Unsupported language pair: $from to $to"
+            _downloadProgress.value = DownloadProgress.Error(msg)
+            return Result.failure(IllegalArgumentException(msg))
+        }
+        if (pairs.all { it in verifiedPairs }) {
+            return Result.success(Unit)
+        }
+        return withContext(Dispatchers.IO) {
 
             try {
                 val missing = pairs.filter { !isPairDownloaded(context, it) }
@@ -295,6 +305,7 @@ object ModelRepository {
                 Result.failure(t)
             }
         }
+    }
 
     fun displayName(code: String): String =
         supportedLanguages.firstOrNull { it.code == code }?.displayName ?: code.uppercase()
@@ -461,7 +472,15 @@ object LanguageDetector {
             .substringBefore('-')
             .substringBefore('_')
 
-        // 1. Script-based detection (unambiguous for non-Latin scripts)
+        // 1. Script-based detection (require significant share of page letters so single foreign words/links don't false-trigger)
+        // If the page declares a Latin-script language (en, fr, de, etc.), skip non-Latin script detection
+        // entirely — snippets of Tamil/Hindi in footers/nav on English pages must NOT trigger detection.
+        val declaredLatin = normalizedDoc in setOf(
+            "en", "fr", "de", "es", "it", "pt", "nl", "sv", "da", "no", "fi", "pl", "cs",
+            "sk", "hu", "ro", "hr", "sl", "lt", "lv", "et", "sq", "ca", "af", "id", "ms",
+        )
+
+        var totalLetters = 0
         var cyrillic = 0
         var devanagari = 0
         var tamil = 0
@@ -474,42 +493,52 @@ object LanguageDetector {
         var hebrew = 0
         var greek = 0
 
-        for (ch in sample) {
-            when (ch.code) {
-                in 0x0400..0x04FF -> cyrillic++
-                in 0x0900..0x097F -> devanagari++
-                in 0x0B80..0x0BFF -> tamil++
-                in 0x0C00..0x0C7F -> telugu++
-                in 0x0C80..0x0CFF -> kannada++
-                in 0x0D00..0x0D7F -> malayalam++
-                in 0x0980..0x09FF -> bengali++
-                in 0x0A80..0x0AFF -> gujarati++
-                in 0x0600..0x06FF -> arabic++
-                in 0x0590..0x05FF -> hebrew++
-                in 0x0370..0x03FF -> greek++
+        if (!declaredLatin) {
+            for (ch in sample) {
+                if (ch.isLetter()) totalLetters++
+                when (ch.code) {
+                    in 0x0400..0x04FF -> cyrillic++
+                    in 0x0900..0x097F -> devanagari++
+                    in 0x0B80..0x0BFF -> tamil++
+                    in 0x0C00..0x0C7F -> telugu++
+                    in 0x0C80..0x0CFF -> kannada++
+                    in 0x0D00..0x0D7F -> malayalam++
+                    in 0x0980..0x09FF -> bengali++
+                    in 0x0A80..0x0AFF -> gujarati++
+                    in 0x0600..0x06FF -> arabic++
+                    in 0x0590..0x05FF -> hebrew++
+                    in 0x0370..0x03FF -> greek++
+                }
             }
+        } else {
+            // Still count total letters for Latin stopword analysis below
+            for (ch in sample) { if (ch.isLetter()) totalLetters++ }
         }
 
-        if (cyrillic >= 8) {
+        // For pages without a declared Latin language, require ≥40 script chars AND ≥30% of letters
+        fun isDominantScript(count: Int): Boolean =
+            count >= 40 && totalLetters > 0 && (count * 100 >= totalLetters * 30)
+
+        if (isDominantScript(cyrillic)) {
             if (sample.contains('і') || sample.contains('ї') || sample.contains('є') || sample.contains('ґ')) return "uk"
             if (sample.contains('ў')) return "be"
             if (sample.contains(" на ") || sample.contains(" за ") || sample.contains(" от ") || sample.contains(" да ")) return "bg"
             return "ru"
         }
-        if (devanagari >= 6) return "hi"
-        if (tamil >= 6) return "ta"
-        if (telugu >= 6) return "te"
-        if (kannada >= 6) return "kn"
-        if (malayalam >= 6) return "ml"
-        if (bengali >= 6) return "bn"
-        if (gujarati >= 6) return "gu"
-        if (arabic >= 6) return "fa"
-        if (hebrew >= 6) return "he"
-        if (greek >= 6) return "el"
+        if (isDominantScript(devanagari)) return "hi"
+        if (isDominantScript(tamil)) return "ta"
+        if (isDominantScript(telugu)) return "te"
+        if (isDominantScript(kannada)) return "kn"
+        if (isDominantScript(malayalam)) return "ml"
+        if (isDominantScript(bengali)) return "bn"
+        if (isDominantScript(gujarati)) return "gu"
+        if (isDominantScript(arabic)) return "fa"
+        if (isDominantScript(hebrew)) return "he"
+        if (isDominantScript(greek)) return "el"
 
         // 2. Tokenize words for Latin stopword analysis
         val words = sample.lowercase().split(Regex("[^\\p{L}]+")).filter { it.length >= 2 }
-        if (words.size >= 4) {
+        if (words.size >= 12) {
             val enStopwords = latinStopwords["en"].orEmpty()
             val enScore = words.count { it in enStopwords }
 
@@ -525,7 +554,9 @@ object LanguageDetector {
             }
 
             // Strong non-English match - takes priority even if template declared <html lang="en">
-            if (bestScore >= 2 && bestScore > enScore) {
+            val minNonEnScore = if (normalizedDoc == "en") 6 else 4
+            val minRatio = if (normalizedDoc == "en") 2.0 else 1.5
+            if (bestScore >= minNonEnScore && bestScore > enScore * minRatio) {
                 return bestLang
             }
             // Definite English match

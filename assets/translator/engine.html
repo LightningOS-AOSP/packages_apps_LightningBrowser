@@ -43,6 +43,7 @@ async function handleTranslate(msg) {
         const results = await Promise.all(
             items.map(async (item) => {
                 const res = await instance.translate({
+                    tabId,
                     from,
                     to,
                     text: item.html,
@@ -83,6 +84,10 @@ function setupBridge() {
         }
         if (msg.type === "translate") {
             handleTranslate(msg);
+        } else if (msg.type === "cancelTab") {
+            if (translator && msg.tabId) {
+                try { translator.remove((req) => req && req.tabId === msg.tabId); } catch (_) {}
+            }
         } else if (msg.type === "cleanup") {
             if (translator) {
                 try { translator.delete(); } catch (_) {}
