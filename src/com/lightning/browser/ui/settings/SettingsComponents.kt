@@ -118,6 +118,24 @@ fun SettingsSectionHeader(
 }
 
 @Composable
+fun SettingsSection(
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    topSpacing: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    Column(modifier = modifier) {
+        if (topSpacing) {
+            Spacer(Modifier.height(24.dp))
+        }
+        SettingsSectionHeader(title = title, subtitle = subtitle)
+        Spacer(Modifier.height(10.dp))
+        content()
+    }
+}
+
+@Composable
 fun SettingsRow(
     icon: ImageVector,
     title: String,
@@ -125,9 +143,13 @@ fun SettingsRow(
     onClick: () -> Unit,
     shape: Shape = ExpressiveShapes.grouped(0, 1),
     index: Int = 0,
+    danger: Boolean = false,
 ) {
     val colors = LightningTheme.colors
     val tone = colors.tone(index % 3)
+    val iconContainer = if (danger) MaterialTheme.colorScheme.errorContainer else tone.container
+    val iconTint = if (danger) MaterialTheme.colorScheme.error else tone.content
+    val chevronTint = if (danger) MaterialTheme.colorScheme.error else colors.onSurfaceVariant
     Surface(
         onClick = onClick,
         shape = shape,
@@ -141,8 +163,8 @@ fun SettingsRow(
             ShapedIcon(
                 icon,
                 ExpressiveShapes.cycle(index),
-                tone.container,
-                tone.content,
+                iconContainer,
+                iconTint,
                 size = 48.dp,
                 iconSize = 24.dp,
             )
@@ -153,17 +175,19 @@ fun SettingsRow(
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.onSurface,
                 )
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant,
-                )
+                if (summary.isNotEmpty()) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = colors.onSurfaceVariant,
+                tint = chevronTint,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -173,7 +197,7 @@ fun SettingsRow(
 @Composable
 fun SettingsSwitchRow(
     title: String,
-    summary: String,
+    summary: String = "",
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     shape: Shape = ExpressiveShapes.grouped(0, 1),

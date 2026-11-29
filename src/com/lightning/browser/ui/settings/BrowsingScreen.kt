@@ -44,6 +44,21 @@ import com.lightning.browser.ui.theme.ExpressiveShapes
 import com.lightning.browser.ui.theme.LightningTheme
 import com.lightning.browser.ui.theme.rememberLightningHaptics
 
+private sealed interface BrowsingRowItem {
+    data class SwitchItem(
+        val title: String,
+        val summary: String,
+        val checked: Boolean,
+        val onCheckedChange: (Boolean) -> Unit,
+    ) : BrowsingRowItem
+
+    data class ActionItem(
+        val title: String,
+        val summary: String,
+        val onClick: () -> Unit,
+    ) : BrowsingRowItem
+}
+
 @Composable
 fun BrowsingScreen(
     duplicateTabWarningEnabled: Boolean,
@@ -64,47 +79,26 @@ fun BrowsingScreen(
     var showDaysDialog by remember { mutableStateOf(false) }
     var daysDraft by remember(autoCloseInactiveDays) { mutableStateOf(autoCloseInactiveDays.toString()) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 8.dp, bottom = 24.dp),
-    ) {
-        SettingsHeader(stringResource(R.string.browsing_title), onBack)
-        Spacer(Modifier.height(16.dp))
-        GroupedColumn(if (autoCloseInactiveEnabled) 5 else 4) { i, shape ->
-            when (i) {
-                0 -> SettingsSwitchRow(
-                    title = stringResource(R.string.browsing_duplicate_warning),
-                    summary = stringResource(R.string.browsing_duplicate_warning_summary),
-                    checked = duplicateTabWarningEnabled,
-                    onCheckedChange = onDuplicateTabWarningChange,
-                    shape = shape,
-                )
-                1 -> SettingsSwitchRow(
-                    title = stringResource(R.string.browsing_recently_closed),
-                    summary = stringResource(R.string.browsing_recently_closed_summary),
-                    checked = recentlyClosedEnabled,
-                    onCheckedChange = onRecentlyClosedChange,
-                    shape = shape,
-                )
-                2 -> SettingsSwitchRow(
-                    title = stringResource(R.string.privacy_wayback_fallback),
-                    summary = stringResource(R.string.privacy_wayback_fallback_summary),
-                    checked = waybackEnabled,
-                    onCheckedChange = onWaybackChange,
-                    shape = shape,
-                )
-                3 -> SettingsSwitchRow(
-                    title = stringResource(R.string.browsing_auto_close_inactive),
-                    summary = stringResource(R.string.browsing_auto_close_inactive_summary),
-                    checked = autoCloseInactiveEnabled,
-                    onCheckedChange = onAutoCloseInactiveChange,
-                    shape = shape,
-                )
-                else -> SettingsRow(
-                    icon = Icons.Filled.Schedule,
+    val tabsRows = buildList {
+        add(
+            BrowsingRowItem.SwitchItem(
+                title = stringResource(R.string.browsing_duplicate_warning),
+                summary = stringResource(R.string.browsing_duplicate_warning_summary),
+                checked = duplicateTabWarningEnabled,
+                onCheckedChange = onDuplicateTabWarningChange,
+            ),
+        )
+        add(
+            BrowsingRowItem.SwitchItem(
+                title = stringResource(R.string.browsing_auto_close_inactive),
+                summary = stringResource(R.string.browsing_auto_close_inactive_summary),
+                checked = autoCloseInactiveEnabled,
+                onCheckedChange = onAutoCloseInactiveChange,
+            ),
+        )
+        if (autoCloseInactiveEnabled) {
+            add(
+                BrowsingRowItem.ActionItem(
                     title = stringResource(R.string.browsing_auto_close_days_title),
                     summary = if (autoCloseInactiveDays == 1) {
                         stringResource(R.string.browsing_auto_close_days_one)
@@ -115,8 +109,69 @@ fun BrowsingScreen(
                         daysDraft = autoCloseInactiveDays.toString()
                         showDaysDialog = true
                     },
+                ),
+            )
+        }
+    }
+
+    val recentRows = listOf(
+        BrowsingRowItem.SwitchItem(
+            title = stringResource(R.string.browsing_recently_closed),
+            summary = stringResource(R.string.browsing_recently_closed_summary),
+            checked = recentlyClosedEnabled,
+            onCheckedChange = onRecentlyClosedChange,
+        ),
+        BrowsingRowItem.SwitchItem(
+            title = stringResource(R.string.privacy_wayback_fallback),
+            summary = stringResource(R.string.privacy_wayback_fallback_summary),
+            checked = waybackEnabled,
+            onCheckedChange = onWaybackChange,
+        ),
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(top = 8.dp, bottom = 24.dp),
+    ) {
+        SettingsHeader(stringResource(R.string.browsing_title), onBack)
+
+        SettingsSection(
+            title = stringResource(R.string.browsing_section_tabs),
+            topSpacing = false,
+        ) {
+            GroupedColumn(tabsRows.size) { i, shape ->
+                when (val item = tabsRows[i]) {
+                    is BrowsingRowItem.SwitchItem -> SettingsSwitchRow(
+                        title = item.title,
+                        summary = item.summary,
+                        checked = item.checked,
+                        onCheckedChange = item.onCheckedChange,
+                        shape = shape,
+                    )
+                    is BrowsingRowItem.ActionItem -> SettingsRow(
+                        icon = Icons.Filled.Schedule,
+                        title = item.title,
+                        summary = item.summary,
+                        onClick = item.onClick,
+                        shape = shape,
+                        index = i,
+                    )
+                }
+            }
+        }
+
+        SettingsSection(title = stringResource(R.string.browsing_section_recent)) {
+            GroupedColumn(recentRows.size) { i, shape ->
+                val item = recentRows[i]
+                SettingsSwitchRow(
+                    title = item.title,
+                    summary = item.summary,
+                    checked = item.checked,
+                    onCheckedChange = item.onCheckedChange,
                     shape = shape,
-                    index = i,
                 )
             }
         }

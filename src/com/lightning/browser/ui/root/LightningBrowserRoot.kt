@@ -140,6 +140,7 @@ import com.lightning.browser.ui.settings.AppearanceScreen
 import com.lightning.browser.ui.settings.Bookmark
 import com.lightning.browser.ui.settings.BookmarksScreen
 import com.lightning.browser.ui.settings.BrowsingScreen
+import com.lightning.browser.ui.settings.ContentTypeRulesScreen
 import com.lightning.browser.ui.settings.ControlsScreen
 import com.lightning.browser.ui.settings.CustomSearchEngine
 import com.lightning.browser.ui.settings.DnsProvider
@@ -150,8 +151,10 @@ import com.lightning.browser.ui.settings.HistoryEntry
 import com.lightning.browser.ui.settings.HistoryScreen
 import com.lightning.browser.ui.settings.PrivacyScreen
 import com.lightning.browser.ui.settings.QuickArcSettingsScreen
+import com.lightning.browser.ui.settings.ScreenshotSettingsScreen
 import com.lightning.browser.ui.settings.SearchEngine
 import com.lightning.browser.ui.settings.SearchEngineScreen
+import com.lightning.browser.ui.settings.SearchSuggestionsScreen
 import com.lightning.browser.ui.settings.SettingsRootScreen
 import com.lightning.browser.ui.settings.SitePermissionsScreen
 import com.lightning.browser.ui.settings.StartupBehavior
@@ -180,7 +183,7 @@ data class DuplicateTabWarning(
 )
 
 enum class LightningScreen {
-    HOME, TABS, PRIVATE_TABS, SAVED_PAGES, RECENTLY_CLOSED, PRINT, PDF_VIEWER, SETTINGS, APPEARANCE, CONTROLS, QUICK_ARC, BROWSING, DNS, PRIVACY, SEARCH_ENGINE, DOWNLOADS, DOWNLOAD_SETTINGS, ABOUT, BOOKMARKS, HISTORY,
+    HOME, TABS, PRIVATE_TABS, SAVED_PAGES, RECENTLY_CLOSED, PRINT, PDF_VIEWER, SETTINGS, APPEARANCE, CONTROLS, QUICK_ARC, SCREENSHOT_SETTINGS, BROWSING, DNS, PRIVACY, SEARCH_ENGINE, SEARCH_SUGGESTIONS, DOWNLOADS, DOWNLOAD_SETTINGS, CONTENT_TYPE_RULES, ABOUT, BOOKMARKS, HISTORY,
     SITE_PERMISSIONS, PROTECTED_SITES, BROWSER, STARTUP
 }
 
@@ -1570,7 +1573,9 @@ fun LightningBrowserRoot(
                 navigateBack(LightningScreen.HOME)
             }
             LightningScreen.SITE_PERMISSIONS, LightningScreen.PROTECTED_SITES -> navigateBack(LightningScreen.PRIVACY)
-            LightningScreen.QUICK_ARC -> navigateBack(LightningScreen.CONTROLS)
+            LightningScreen.QUICK_ARC, LightningScreen.SCREENSHOT_SETTINGS -> navigateBack(LightningScreen.CONTROLS)
+            LightningScreen.SEARCH_SUGGESTIONS -> navigateBack(LightningScreen.SEARCH_ENGINE)
+            LightningScreen.CONTENT_TYPE_RULES -> navigateBack(LightningScreen.DOWNLOAD_SETTINGS)
             LightningScreen.SAVED_PAGES, LightningScreen.RECENTLY_CLOSED -> navigateBack(LightningScreen.TABS)
             LightningScreen.PRINT -> {
                 val returnToPdf = printPdfFile != null
@@ -2265,7 +2270,10 @@ fun LightningBrowserRoot(
                         onOpenDns = { navigateTo(LightningScreen.DNS) },
                         onOpenSitePermissions = { navigateTo(LightningScreen.SITE_PERMISSIONS) },
                         onOpenSearchEngine = { navigateTo(LightningScreen.SEARCH_ENGINE) },
+                        onOpenSearchSuggestions = { navigateTo(LightningScreen.SEARCH_SUGGESTIONS) },
                         onOpenDownloads = { navigateTo(LightningScreen.DOWNLOAD_SETTINGS) },
+                        onOpenContentTypeRules = { navigateTo(LightningScreen.CONTENT_TYPE_RULES) },
+                        onOpenScreenshotSettings = { navigateTo(LightningScreen.SCREENSHOT_SETTINGS) },
                         onOpenAbout = { navigateTo(LightningScreen.ABOUT) },
                         onBack = { navigateBack(LightningScreen.HOME) },
                     )
@@ -2296,8 +2304,7 @@ fun LightningBrowserRoot(
                         onBarScrollBehaviorChange = { barScrollBehavior = it },
                         onFloatingToolbarsEnabledChange = { floatingToolbarsEnabled = it },
                         onToolbarLayoutChange = { toolbarLayout = it },
-                        onScrollingScreenshotEnabledChange = { scrollingScreenshotEnabled = it },
-                        onScreenshotTriggerChange = { screenshotTrigger = it },
+                        onOpenScreenshotSettings = { navigateTo(LightningScreen.SCREENSHOT_SETTINGS) },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
                     )
                     LightningScreen.QUICK_ARC -> QuickArcSettingsScreen(
@@ -2309,6 +2316,13 @@ fun LightningBrowserRoot(
                         onStyleChange = { quickArcStyle = it },
                         onSizeChange = { quickArcSize = it },
                         onItemsChange = { quickArcItems = it },
+                        onBack = { navigateBack(LightningScreen.CONTROLS) },
+                    )
+                    LightningScreen.SCREENSHOT_SETTINGS -> ScreenshotSettingsScreen(
+                        scrollingScreenshotEnabled = scrollingScreenshotEnabled,
+                        screenshotTrigger = screenshotTrigger,
+                        onScrollingScreenshotEnabledChange = { scrollingScreenshotEnabled = it },
+                        onScreenshotTriggerChange = { screenshotTrigger = it },
                         onBack = { navigateBack(LightningScreen.CONTROLS) },
                     )
                     LightningScreen.BROWSING -> BrowsingScreen(
@@ -2333,7 +2347,6 @@ fun LightningBrowserRoot(
                         activeEngineId = activeSearchEngineId,
                         builtInEngine = searchEngine,
                         customEngines = customSearchEngines,
-                        suggestionSettings = searchSuggestionSettings,
                         onSelectBuiltIn = { engine ->
                             searchEngine = engine
                             activeSearchEngineId = engine.name
@@ -2360,8 +2373,13 @@ fun LightningBrowserRoot(
                                 searchEngine = SearchEngine.GOOGLE
                             }
                         },
-                        onSuggestionSettingsChange = { searchSuggestionSettings = it },
+                        onOpenSuggestions = { navigateTo(LightningScreen.SEARCH_SUGGESTIONS) },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
+                    )
+                    LightningScreen.SEARCH_SUGGESTIONS -> SearchSuggestionsScreen(
+                        suggestionSettings = searchSuggestionSettings,
+                        onSuggestionSettingsChange = { searchSuggestionSettings = it },
+                        onBack = { navigateBack(LightningScreen.SEARCH_ENGINE) },
                     )
                     LightningScreen.DOWNLOADS -> DownloadsScreen(
                         onBack = { navigateBack(LightningScreen.HOME) },
@@ -2371,19 +2389,24 @@ fun LightningBrowserRoot(
                         customDownloadPath = customDownloadPath,
                         askBeforeDownload = askBeforeDownload,
                         deletePrivateOnClose = deletePrivateDownloads,
-                        otherFilesAsk = otherFilesAsk,
                         contentPreferences = contentPreferences,
                         onSaveFolderChange = { downloadFolder = it },
                         onCustomDownloadPathChange = { customDownloadPath = it },
                         onAskBeforeDownloadChange = { askBeforeDownload = it },
                         onDeletePrivateOnCloseChange = { deletePrivateDownloads = it },
+                        onOpenContentTypeRules = { navigateTo(LightningScreen.CONTENT_TYPE_RULES) },
+                        onShowMessage = ::showBanner,
+                        onBack = { navigateBack(LightningScreen.SETTINGS) },
+                    )
+                    LightningScreen.CONTENT_TYPE_RULES -> ContentTypeRulesScreen(
+                        otherFilesAsk = otherFilesAsk,
+                        contentPreferences = contentPreferences,
                         onOtherFilesAskChange = { otherFilesAsk = it },
                         onContentPreferenceChange = { key, pref ->
                             contentPreferences[key] = pref
                             if (!incognito) BrowserStore.saveContentPreference(context, key, pref)
                         },
-                        onShowMessage = ::showBanner,
-                        onBack = { navigateBack(LightningScreen.SETTINGS) },
+                        onBack = { navigateBack(LightningScreen.DOWNLOAD_SETTINGS) },
                     )
                     LightningScreen.ABOUT -> AboutScreen(
                         onOpenWebsite = { openSite(it) },

@@ -110,68 +110,63 @@ fun QuickArcSettingsScreen(
                 )
             }
 
-            Spacer(Modifier.height(20.dp))
-            SettingsSectionHeader(title = stringResource(R.string.quick_arc_style_title))
-            Spacer(Modifier.height(8.dp))
-            ExpressiveOptionRow(
-                options = listOf(
-                    QuickArcStyle.FILLED to stringResource(R.string.quick_arc_style_filled),
-                    QuickArcStyle.HOLLOW to stringResource(R.string.quick_arc_style_hollow),
-                ),
-                selected = style,
-                enabled = enabled,
-                onSelect = {
-                    haptics.tick()
-                    onStyleChange(it)
-                },
-            )
+            SettingsSection(title = stringResource(R.string.quick_arc_style_title)) {
+                ExpressiveOptionRow(
+                    options = listOf(
+                        QuickArcStyle.FILLED to stringResource(R.string.quick_arc_style_filled),
+                        QuickArcStyle.HOLLOW to stringResource(R.string.quick_arc_style_hollow),
+                    ),
+                    selected = style,
+                    enabled = enabled,
+                    onSelect = {
+                        haptics.tick()
+                        onStyleChange(it)
+                    },
+                )
+            }
 
-            Spacer(Modifier.height(20.dp))
-            SettingsSectionHeader(title = stringResource(R.string.quick_arc_size_title))
-            Spacer(Modifier.height(8.dp))
-            ExpressiveOptionRow(
-                options = listOf(
-                    QuickArcSize.SMALL to stringResource(R.string.quick_arc_size_small),
-                    QuickArcSize.MEDIUM to stringResource(R.string.quick_arc_size_medium),
-                    QuickArcSize.LARGE to stringResource(R.string.quick_arc_size_large),
-                ),
-                selected = arcSize,
-                enabled = enabled,
-                onSelect = {
-                    haptics.tick()
-                    onSizeChange(it)
-                },
-            )
+            SettingsSection(title = stringResource(R.string.quick_arc_size_title)) {
+                ExpressiveOptionRow(
+                    options = listOf(
+                        QuickArcSize.SMALL to stringResource(R.string.quick_arc_size_small),
+                        QuickArcSize.MEDIUM to stringResource(R.string.quick_arc_size_medium),
+                        QuickArcSize.LARGE to stringResource(R.string.quick_arc_size_large),
+                    ),
+                    selected = arcSize,
+                    enabled = enabled,
+                    onSelect = {
+                        haptics.tick()
+                        onSizeChange(it)
+                    },
+                )
+            }
 
-            Spacer(Modifier.height(20.dp))
-            SettingsSectionHeader(
+            SettingsSection(
                 title = stringResource(R.string.quick_arc_items_title),
                 subtitle = stringResource(R.string.quick_arc_items_subtitle),
-            )
-            Spacer(Modifier.height(8.dp))
-
-            GroupedColumn(ALL_ARC_OPTIONS.size) { i, shape ->
-                val option = ALL_ARC_OPTIONS[i]
-                val checked = option.action in items
-                val canToggle = enabled && ((checked && items.size > 1) || (!checked && items.size < 6))
-                SettingsSwitchRow(
-                    title = stringResource(option.labelRes),
-                    summary = "",
-                    checked = checked,
-                    enabled = canToggle,
-                    onCheckedChange = { wantEnable ->
-                        if (wantEnable) {
-                            if (!checked && items.size < 6) {
-                                onItemsChange(items + option.action)
+            ) {
+                GroupedColumn(ALL_ARC_OPTIONS.size) { i, shape ->
+                    val option = ALL_ARC_OPTIONS[i]
+                    val checked = option.action in items
+                    val canToggle = enabled && ((checked && items.size > 1) || (!checked && items.size < 6))
+                    SettingsSwitchRow(
+                        title = stringResource(option.labelRes),
+                        checked = checked,
+                        enabled = canToggle,
+                        onCheckedChange = { wantEnable ->
+                            if (wantEnable) {
+                                if (!checked && items.size < 6) {
+                                    onItemsChange(items + option.action)
+                                }
+                            } else {
+                                if (checked && items.size > 1) {
+                                    onItemsChange(items.filterNot { it == option.action })
+                                }
                             }
-                        } else {
-                            if (checked && items.size > 1) {
-                                onItemsChange(items.filterNot { it == option.action })
-                            }
-                        }
-                    },
-                    shape = shape,
-                )
+                        },
+                        shape = shape,
+                    )
+                }
             }
         }
     }

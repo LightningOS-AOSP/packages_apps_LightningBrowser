@@ -259,7 +259,7 @@
     <string name="search_engine_name_label">Search engine name</string>
     <string name="search_engine_name_hint">e.g., Mozilla Developer Network</string>
     <string name="search_engine_name_error">Please add a name.</string>
-    <string name="search_engine_url_label">URL with %s in place of search term</string>
+    <string name="search_engine_url_label">Search URL (e.g., https://example.com/search?q=%s)</string>
     <string name="search_engine_url_hint">e.g., https://developer.mozilla.org/search?q=%s</string>
     <string name="search_engine_url_error">Please enter a valid URL containing %s.</string>
     <string name="search_engine_keyword_label">Keyword (optional)</string>
@@ -540,4 +540,39 @@
     <string name="tabs_recently_closed_just_now">Just now</string>
     <string name="tabs_recently_closed_search_hint">Search recently closed</string>
     <string name="tabs_recently_closed_empty">No recently closed tabs</string>
+
+    <string name="settings_section_browsing_search">Browsing &amp; search</string>
+    <string name="settings_section_look_feel">Look &amp; feel</string>
+    <string name="settings_section_privacy_about">Privacy &amp; about</string>
+
+    <string name="privacy_section_protection">Protection</string>
+    <string name="privacy_section_private_browsing">Private browsing</string>
+    <string name="privacy_section_history">History</string>
+    <string name="privacy_section_manage_data">Manage data</string>
+
+    <string name="controls_section_general">General</string>
+    <string name="controls_section_capture">Capture</string>
+    <string name="screenshot_settings_title">Scrolling screenshot</string>
+    <string name="controls_capture_off">Off</string>
+
+    <string name="browsing_section_tabs">Tabs</string>
+    <string name="browsing_section_recent">Recent activity</string>
+
+    <string name="appearance_section_theme">Theme</string>
+    <string name="appearance_section_display">Display</string>
+
+    <string name="dl_section_general">General</string>
+    <string name="dl_section_default_apps">Default apps</string>
+    <string name="dl_files_apps_link_title">File types &amp; apps</string>
+    <string name="dl_rules_summary_none">Using default actions</string>
+    <string name="dl_rules_summary_custom">%1$d customized</string>
+
+    <string name="search_section_engine">Search engine</string>
+    <string name="search_suggestions_link_title">Suggestions &amp; address bar</string>
+    <string name="search_suggestions_link_summary">Live autocomplete and address bar sources</string>
+    <string name="search_suggestions_show_summary">Fetch live autocomplete from your search engine</string>
+    <string name="search_suggestions_before_history_summary">Place search suggestions above browsing history</string>
+    <string name="search_suggestions_private_summary">Allow live suggestions in private tabs</string>
+    <string name="search_suggestions_device_header">From this device</string>
+    <string name="search_suggestions_web_header">From the web</string>
 </resources>

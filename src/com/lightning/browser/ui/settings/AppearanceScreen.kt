@@ -60,29 +60,37 @@ fun AppearanceScreen(
             .padding(top = 8.dp, bottom = 24.dp),
     ) {
         SettingsHeader(stringResource(R.string.appearance_title), onBack)
-        Spacer(Modifier.height(12.dp))
-        SegmentedThemePicker(themeMode, onThemeModeSelect)
-        Spacer(Modifier.height(28.dp))
-        ThemePreview(themeMode)
-        Spacer(Modifier.height(20.dp))
-        GroupedColumn(2) { i, shape ->
-            when (i) {
-                0 -> SettingsSwitchRow(
-                    title = stringResource(R.string.appearance_tab_previews),
-                    summary = stringResource(R.string.appearance_tab_previews_summary),
-                    checked = tabPreviewsEnabled,
-                    onCheckedChange = onTabPreviewsChange,
-                    shape = shape,
-                )
-                else -> SettingsSwitchRow(
-                    title = stringResource(R.string.appearance_reading_time),
-                    summary = stringResource(R.string.appearance_reading_time_summary),
-                    checked = readingTimeEnabled,
-                    onCheckedChange = onReadingTimeChange,
-                    shape = shape,
-                )
+
+        SettingsSection(
+            title = stringResource(R.string.appearance_section_theme),
+            topSpacing = false,
+        ) {
+            SegmentedThemePicker(themeMode, onThemeModeSelect)
+        }
+
+        SettingsSection(title = stringResource(R.string.appearance_section_display)) {
+            GroupedColumn(2) { i, shape ->
+                when (i) {
+                    0 -> SettingsSwitchRow(
+                        title = stringResource(R.string.appearance_tab_previews),
+                        summary = stringResource(R.string.appearance_tab_previews_summary),
+                        checked = tabPreviewsEnabled,
+                        onCheckedChange = onTabPreviewsChange,
+                        shape = shape,
+                    )
+                    else -> SettingsSwitchRow(
+                        title = stringResource(R.string.appearance_reading_time),
+                        summary = stringResource(R.string.appearance_reading_time_summary),
+                        checked = readingTimeEnabled,
+                        onCheckedChange = onReadingTimeChange,
+                        shape = shape,
+                    )
+                }
             }
         }
+
+        Spacer(Modifier.height(24.dp))
+        ThemePreview(themeMode)
     }
 }
 

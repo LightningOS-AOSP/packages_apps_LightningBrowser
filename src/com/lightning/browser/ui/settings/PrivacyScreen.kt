@@ -36,6 +36,23 @@ import com.lightning.browser.ui.theme.LightningMotion
 import com.lightning.browser.ui.theme.LightningTheme
 import com.lightning.browser.ui.theme.rememberLightningHaptics
 
+private sealed interface PrivacyRowItem {
+    data class SwitchItem(
+        val title: String,
+        val summary: String,
+        val checked: Boolean,
+        val onCheckedChange: (Boolean) -> Unit,
+    ) : PrivacyRowItem
+
+    data class NavItem(
+        val icon: androidx.compose.ui.graphics.vector.ImageVector,
+        val title: String,
+        val summary: String,
+        val onClick: () -> Unit,
+        val danger: Boolean = false,
+    ) : PrivacyRowItem
+}
+
 @Composable
 fun PrivacyScreen(
     provider: DnsProvider,
@@ -71,40 +88,48 @@ fun PrivacyScreen(
             .padding(top = 8.dp, bottom = 24.dp),
     ) {
         SettingsHeader(stringResource(R.string.privacy_title), onBack)
-        Spacer(Modifier.height(16.dp))
-        GroupedColumn(if (privateTabsEnabled) 6 else 5) { i, shape ->
-            when (i) {
-                0 -> SettingsSwitchRow(
-                    title = stringResource(R.string.privacy_ad_blocking),
-                    summary = stringResource(R.string.privacy_ad_blocking_summary, blockedCount),
-                    checked = adBlocking,
-                    onCheckedChange = onAdBlockingChange,
-                    shape = shape,
-                )
-                1 -> SettingsRow(
-                    icon = Icons.Filled.Public,
-                    title = stringResource(R.string.privacy_dns),
-                    summary = stringResource(provider.labelRes),
-                    onClick = onOpenDns,
-                    shape = shape,
-                    index = i,
-                )
-                2 -> SettingsSwitchRow(
+
+        val protectionRows = listOf(
+            PrivacyRowItem.SwitchItem(
+                title = stringResource(R.string.privacy_ad_blocking),
+                summary = stringResource(R.string.privacy_ad_blocking_summary, blockedCount),
+                checked = adBlocking,
+                onCheckedChange = onAdBlockingChange,
+            ),
+            PrivacyRowItem.NavItem(
+                icon = Icons.Filled.Public,
+                title = stringResource(R.string.privacy_dns),
+                summary = stringResource(provider.labelRes),
+                onClick = onOpenDns,
+            ),
+            PrivacyRowItem.SwitchItem(
+                title = stringResource(R.string.privacy_clipboard_prompt),
+                summary = stringResource(R.string.privacy_clipboard_prompt_summary),
+                checked = clipboardPromptEnabled,
+                onCheckedChange = onClipboardPromptChange,
+            ),
+        )
+
+        val privateBrowsingRows = buildList {
+            add(
+                PrivacyRowItem.SwitchItem(
                     title = stringResource(R.string.privacy_fingerprint),
                     summary = stringResource(R.string.privacy_fingerprint_summary),
                     checked = fingerprintLock,
                     onCheckedChange = onFingerprintChange,
-                    shape = shape,
-                )
-                3 -> SettingsSwitchRow(
+                ),
+            )
+            add(
+                PrivacyRowItem.SwitchItem(
                     title = stringResource(R.string.privacy_private_tabs),
                     summary = stringResource(R.string.privacy_private_tabs_summary),
                     checked = privateTabsEnabled,
                     onCheckedChange = onPrivateTabsEnabledChange,
-                    shape = shape,
-                )
-                else -> if (privateTabsEnabled && i == 4) {
-                    SettingsSwitchRow(
+                ),
+            )
+            if (privateTabsEnabled) {
+                add(
+                    PrivacyRowItem.SwitchItem(
                         title = stringResource(R.string.privacy_private_lock_immediate),
                         summary = stringResource(
                             if (privateTabLockImmediate) R.string.privacy_private_lock_immediate_summary_on
@@ -112,95 +137,133 @@ fun PrivacyScreen(
                         ),
                         checked = privateTabLockImmediate,
                         onCheckedChange = onPrivateTabLockImmediateChange,
+                    ),
+                )
+            }
+        }
+
+        val manageDataRows = listOf(
+            PrivacyRowItem.NavItem(
+                icon = Icons.Filled.Apps,
+                title = stringResource(R.string.privacy_site_permissions),
+                summary = stringResource(R.string.privacy_site_permissions_summary),
+                onClick = onOpenSitePermissions,
+            ),
+            PrivacyRowItem.NavItem(
+                icon = Icons.Filled.Shield,
+                title = stringResource(R.string.privacy_protected_sites),
+                summary = when (protectedCount) {
+                    0 -> stringResource(R.string.privacy_protected_sites_empty_summary)
+                    1 -> stringResource(R.string.privacy_protected_sites_one)
+                    else -> stringResource(R.string.privacy_protected_sites_summary, protectedCount)
+                },
+                onClick = onOpenProtectedSites,
+            ),
+            PrivacyRowItem.NavItem(
+                icon = Icons.Filled.Delete,
+                title = stringResource(R.string.privacy_clear_data),
+                summary = stringResource(R.string.privacy_clear_data_summary),
+                onClick = onClearData,
+                danger = true,
+            ),
+        )
+
+        SettingsSection(
+            title = stringResource(R.string.privacy_section_protection),
+            topSpacing = false,
+        ) {
+            GroupedColumn(protectionRows.size) { i, shape ->
+                when (val item = protectionRows[i]) {
+                    is PrivacyRowItem.SwitchItem -> SettingsSwitchRow(
+                        title = item.title,
+                        summary = item.summary,
+                        checked = item.checked,
+                        onCheckedChange = item.onCheckedChange,
                         shape = shape,
                     )
-                } else {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.privacy_clipboard_prompt),
-                        summary = stringResource(R.string.privacy_clipboard_prompt_summary),
-                        checked = clipboardPromptEnabled,
-                        onCheckedChange = onClipboardPromptChange,
+                    is PrivacyRowItem.NavItem -> SettingsRow(
+                        icon = item.icon,
+                        title = item.title,
+                        summary = item.summary,
+                        onClick = item.onClick,
                         shape = shape,
+                        index = i,
+                        danger = item.danger,
                     )
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
-        SettingsSectionHeader(
-            title = stringResource(R.string.privacy_auto_clean_history),
-            subtitle = stringResource(R.string.privacy_auto_clean_history_summary),
-        )
-        Spacer(Modifier.height(10.dp))
-        HistoryAutoCleanRow(
-            options = listOf(
-                HistoryAutoClean.NEVER to stringResource(R.string.history_clean_never),
-                HistoryAutoClean.ONE_HOUR to stringResource(R.string.history_clean_1h),
-                HistoryAutoClean.ONE_DAY to stringResource(R.string.history_clean_24h),
-            ),
-            selected = historyAutoClean,
-            onSelect = {
-                haptics.tick()
-                onHistoryAutoCleanChange(it)
-            },
-        )
-        Spacer(Modifier.height(6.dp))
-        HistoryAutoCleanRow(
-            options = listOf(
-                HistoryAutoClean.SEVEN_DAYS to stringResource(R.string.history_clean_7d),
-                HistoryAutoClean.THIRTY_DAYS to stringResource(R.string.history_clean_30d),
-                HistoryAutoClean.ON_CLOSE to stringResource(R.string.history_clean_on_close),
-            ),
-            selected = historyAutoClean,
-            onSelect = {
-                haptics.tick()
-                onHistoryAutoCleanChange(it)
-            },
-        )
-        val activeDescRes = when (historyAutoClean) {
-            HistoryAutoClean.NEVER -> R.string.history_clean_never_desc
-            HistoryAutoClean.ONE_HOUR -> R.string.history_clean_1h_desc
-            HistoryAutoClean.ONE_DAY -> R.string.history_clean_24h_desc
-            HistoryAutoClean.SEVEN_DAYS -> R.string.history_clean_7d_desc
-            HistoryAutoClean.THIRTY_DAYS -> R.string.history_clean_30d_desc
-            HistoryAutoClean.ON_CLOSE -> R.string.history_clean_on_close_desc
+
+        SettingsSection(title = stringResource(R.string.privacy_section_private_browsing)) {
+            GroupedColumn(privateBrowsingRows.size) { i, shape ->
+                val item = privateBrowsingRows[i]
+                SettingsSwitchRow(
+                    title = item.title,
+                    summary = item.summary,
+                    checked = item.checked,
+                    onCheckedChange = item.onCheckedChange,
+                    shape = shape,
+                )
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(activeDescRes),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-        Spacer(Modifier.height(20.dp))
-        GroupedColumn(3) { i, shape ->
-            when (i) {
-                0 -> SettingsRow(
-                    icon = Icons.Filled.Apps,
-                    title = stringResource(R.string.privacy_site_permissions),
-                    summary = stringResource(R.string.privacy_site_permissions_summary),
-                    onClick = onOpenSitePermissions,
+
+        SettingsSection(
+            title = stringResource(R.string.privacy_section_history),
+            subtitle = stringResource(R.string.privacy_auto_clean_history_summary),
+        ) {
+            HistoryAutoCleanRow(
+                options = listOf(
+                    HistoryAutoClean.NEVER to stringResource(R.string.history_clean_never),
+                    HistoryAutoClean.ONE_HOUR to stringResource(R.string.history_clean_1h),
+                    HistoryAutoClean.ONE_DAY to stringResource(R.string.history_clean_24h),
+                ),
+                selected = historyAutoClean,
+                onSelect = {
+                    haptics.tick()
+                    onHistoryAutoCleanChange(it)
+                },
+            )
+            Spacer(Modifier.height(6.dp))
+            HistoryAutoCleanRow(
+                options = listOf(
+                    HistoryAutoClean.SEVEN_DAYS to stringResource(R.string.history_clean_7d),
+                    HistoryAutoClean.THIRTY_DAYS to stringResource(R.string.history_clean_30d),
+                    HistoryAutoClean.ON_CLOSE to stringResource(R.string.history_clean_on_close),
+                ),
+                selected = historyAutoClean,
+                onSelect = {
+                    haptics.tick()
+                    onHistoryAutoCleanChange(it)
+                },
+            )
+            val activeDescRes = when (historyAutoClean) {
+                HistoryAutoClean.NEVER -> R.string.history_clean_never_desc
+                HistoryAutoClean.ONE_HOUR -> R.string.history_clean_1h_desc
+                HistoryAutoClean.ONE_DAY -> R.string.history_clean_24h_desc
+                HistoryAutoClean.SEVEN_DAYS -> R.string.history_clean_7d_desc
+                HistoryAutoClean.THIRTY_DAYS -> R.string.history_clean_30d_desc
+                HistoryAutoClean.ON_CLOSE -> R.string.history_clean_on_close_desc
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(activeDescRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
+        SettingsSection(title = stringResource(R.string.privacy_section_manage_data)) {
+            GroupedColumn(manageDataRows.size) { i, shape ->
+                val item = manageDataRows[i]
+                SettingsRow(
+                    icon = item.icon,
+                    title = item.title,
+                    summary = item.summary,
+                    onClick = item.onClick,
                     shape = shape,
                     index = i,
-                )
-                1 -> SettingsRow(
-                    icon = Icons.Filled.Shield,
-                    title = stringResource(R.string.privacy_protected_sites),
-                    summary = when (protectedCount) {
-                        0 -> stringResource(R.string.privacy_protected_sites_empty_summary)
-                        1 -> stringResource(R.string.privacy_protected_sites_one)
-                        else -> stringResource(R.string.privacy_protected_sites_summary, protectedCount)
-                    },
-                    onClick = onOpenProtectedSites,
-                    shape = shape,
-                    index = i,
-                )
-                else -> SettingsRow(
-                    icon = Icons.Filled.Delete,
-                    title = stringResource(R.string.privacy_clear_data),
-                    summary = stringResource(R.string.privacy_clear_data_summary),
-                    onClick = onClearData,
-                    shape = shape,
-                    index = i,
+                    danger = item.danger,
                 )
             }
         }
