@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
+import com.lightning.browser.BackgroundDownloadService
 import com.lightning.browser.R
 import com.lightning.browser.ui.BrowserStore
 import com.lightning.browser.ui.settings.DownloadItem
@@ -207,6 +208,8 @@ object BrowserDownloads {
     private fun startTask(appContext: Context, task: HttpDownloadTask) {
         task.state = DownloadState.DOWNLOADING
         task.failed = false
+        val bgKey = "dl_${task.id}"
+        BackgroundDownloadService.acquire(appContext, bgKey, task.fileName)
         executor.execute {
             var conn: HttpURLConnection? = null
             try {
@@ -255,6 +258,8 @@ object BrowserDownloads {
                             if (read == -1) break
                             out.write(buffer, 0, read)
                             task.savedBytes += read
+                            val pct = if (task.totalBytes > 0L) ((task.savedBytes * 100L) / task.totalBytes).toInt() else -1
+                            BackgroundDownloadService.updateProgress(appContext, bgKey, task.fileName, pct)
                         }
                         out.flush()
                     }
@@ -288,6 +293,7 @@ object BrowserDownloads {
             } finally {
                 task.connection = null
                 runCatching { conn?.disconnect() }
+                BackgroundDownloadService.release(appContext, bgKey)
             }
         }
     }

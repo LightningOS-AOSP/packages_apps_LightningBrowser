@@ -1,10 +1,14 @@
 package com.lightning.browser.translate
 
 import android.content.Context
+import com.lightning.browser.BackgroundDownloadService
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -105,6 +109,11 @@ object ModelRepository {
 
     private val _downloadProgress = MutableStateFlow<DownloadProgress>(DownloadProgress.Idle)
     val downloadProgress: StateFlow<DownloadProgress> = _downloadProgress.asStateFlow()
+    private val _activeDownloadLang = MutableStateFlow<String?>(null)
+    val activeDownloadLang: StateFlow<String?> = _activeDownloadLang.asStateFlow()
+    private val _downloadingAll = MutableStateFlow(false)
+    val downloadingAll: StateFlow<Boolean> = _downloadingAll.asStateFlow()
+    private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val verifiedPairs = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
@@ -189,6 +198,32 @@ object ModelRepository {
         writeRegistryJson(context)
     }
 
+    fun startDownloadLanguage(context: Context, lang: String) {
+        if (_activeDownloadLang.value != null || _downloadingAll.value) return
+        val appContext = context.applicationContext
+        _activeDownloadLang.value = lang
+        downloadScope.launch {
+            try {
+                downloadLanguage(appContext, lang)
+            } finally {
+                _activeDownloadLang.value = null
+            }
+        }
+    }
+
+    fun startDownloadAll(context: Context, langs: List<String>) {
+        if (_activeDownloadLang.value != null || _downloadingAll.value) return
+        val appContext = context.applicationContext
+        _downloadingAll.value = true
+        downloadScope.launch {
+            try {
+                downloadAllLanguages(appContext, langs)
+            } finally {
+                _downloadingAll.value = false
+            }
+        }
+    }
+
     suspend fun downloadLanguage(context: Context, lang: String): Result<Unit> {
         val pairs = pairsForLanguage(lang)
         if (pairs.isEmpty()) {
@@ -264,11 +299,16 @@ object ModelRepository {
     }
 
     private fun downloadPairs(context: Context, pairs: List<String>): Result<Unit> {
+        val bgKey = "translate_models"
+        var bgAcquired = false
         return try {
             val missing = pairs.filter { !isPairDownloaded(context, it) }
             if (missing.isNotEmpty()) {
                 val firstPair = missing.first()
                 val firstLabel = "${displayName(firstPair.substring(0, 2))} \u2192 ${displayName(firstPair.substring(2, 4))}"
+                val bgTitle = if (missing.size > 2) "Offline translation models" else "Offline model ($firstLabel)"
+                BackgroundDownloadService.acquire(context, bgKey, bgTitle)
+                bgAcquired = true
                 _downloadProgress.value = DownloadProgress.Downloading(
                     pair = firstPair,
                     progress = 0f,
@@ -307,14 +347,17 @@ object ModelRepository {
                                     progress = p,
                                     label = label,
                                 )
+                                BackgroundDownloadService.updateProgress(context, bgKey, bgTitle, (p * 100).toInt())
                             },
                         )
                         completedBytes += fileExpected
+                        val p = (completedBytes.toFloat() / totalBytes).coerceIn(0f, 0.99f)
                         _downloadProgress.value = DownloadProgress.Downloading(
                             pair = pair,
-                            progress = (completedBytes.toFloat() / totalBytes).coerceIn(0f, 0.99f),
+                            progress = p,
                             label = label,
                         )
+                        BackgroundDownloadService.updateProgress(context, bgKey, bgTitle, (p * 100).toInt())
                     }
                 }
             }
@@ -327,6 +370,8 @@ object ModelRepository {
             val msg = t.message ?: "Model download failed"
             _downloadProgress.value = DownloadProgress.Error(msg)
             Result.failure(t)
+        } finally {
+            if (bgAcquired) BackgroundDownloadService.release(context, bgKey)
         }
     }
 

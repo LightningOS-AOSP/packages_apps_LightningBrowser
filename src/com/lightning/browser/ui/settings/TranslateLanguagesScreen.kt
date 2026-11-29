@@ -75,12 +75,11 @@ fun TranslateLanguagesScreen(
     val context = LocalContext.current
     val colors = LightningTheme.colors
     val haptics = rememberLightningHaptics()
-    val scope = rememberCoroutineScope()
 
     var searchQuery by remember { mutableStateOf("") }
     var refreshTrigger by remember { mutableStateOf(0) }
-    var downloadingLang by remember { mutableStateOf<String?>(null) }
-    var downloadingAll by remember { mutableStateOf(false) }
+    val downloadingLang by ModelRepository.activeDownloadLang.collectAsState()
+    val downloadingAll by ModelRepository.downloadingAll.collectAsState()
     var pendingDeleteLang by remember { mutableStateOf<LanguageInfo?>(null) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
     var showDownloadAllConfirm by remember { mutableStateOf(false) }
@@ -359,12 +358,7 @@ fun TranslateLanguagesScreen(
                         onDownload = {
                             if (downloadingLang != null || downloadingAll) return@AvailableLanguageRow
                             haptics.confirm()
-                            downloadingLang = lang.code
-                            scope.launch {
-                                ModelRepository.downloadLanguage(context, lang.code)
-                                downloadingLang = null
-                                refreshTrigger++
-                            }
+                            ModelRepository.startDownloadLanguage(context, lang.code)
                         },
                     )
                 }
@@ -416,13 +410,7 @@ fun TranslateLanguagesScreen(
                 TextButton(
                     onClick = {
                         showDownloadAllConfirm = false
-                        downloadingAll = true
-                        val targets = availableLanguages.map { it.code }
-                        scope.launch {
-                            ModelRepository.downloadAllLanguages(context, targets)
-                            downloadingAll = false
-                            refreshTrigger++
-                        }
+                        ModelRepository.startDownloadAll(context, availableLanguages.map { it.code })
                     },
                 ) {
                     Text(stringResource(R.string.translate_download_all), color = colors.primary)
