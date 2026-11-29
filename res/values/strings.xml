@@ -59,7 +59,9 @@
     <string name="translate_languages_title">Offline languages</string>
     <string name="translate_languages_summary">Download languages for offline translation</string>
     <string name="translate_section_title">Translate</string>
-    <string name="translate_section_subtitle">Manage offline translation models</string>
+    <string name="translate_section_subtitle">Manage offline translation and detection</string>
+    <string name="translate_enabled_title">Page translation</string>
+    <string name="translate_enabled_summary">Show translate icon in the address bar when a page is in another language</string>
     <string name="translate_storage_used">Offline storage: %1$s</string>
     <string name="translate_storage_empty">No languages downloaded</string>
     <string name="translate_downloaded_header">Downloaded</string>

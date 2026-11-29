@@ -5,7 +5,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -39,7 +44,9 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -66,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lightning.browser.R
+import com.lightning.browser.translate.TabTranslationState
 import com.lightning.browser.ui.components.MorphButton
 import com.lightning.browser.ui.components.TonalIconButton
 import com.lightning.browser.ui.theme.ExpressiveShapes
@@ -92,6 +101,8 @@ fun LightningBottomBar(
     backEnabled: Boolean = false,
     forwardEnabled: Boolean = false,
     bookmarked: Boolean = false,
+    translateState: TabTranslationState = TabTranslationState.Idle,
+    onTranslateClick: () -> Unit = {},
 ) {
     val colors = LightningTheme.colors
     val cornerRadius by animateDpAsState(
@@ -290,6 +301,46 @@ fun LightningBottomBar(
                                     maxLines = 1,
                                 )
                                 Spacer(Modifier.width(4.dp))
+                            }
+                            // Translate indicator — compact icon left of the refresh button
+                            val showTranslateIcon = translateState !is TabTranslationState.Idle &&
+                                address.isNotEmpty()
+                            AnimatedVisibility(visible = showTranslateIcon) {
+                                val isLoading = translateState is TabTranslationState.Translating ||
+                                    translateState is TabTranslationState.Downloading
+                                val isTranslated = translateState is TabTranslationState.Translated
+                                val iconTint by animateColorAsState(
+                                    targetValue = when {
+                                        isTranslated -> colors.primary
+                                        isLoading -> colors.primary.copy(alpha = 0.7f)
+                                        else -> colors.onSurfaceVariant
+                                    },
+                                    animationSpec = tween(200),
+                                    label = "translateTint",
+                                )
+                                val pulse = rememberInfiniteTransition(label = "translatePulse")
+                                val pulseAlpha by pulse.animateFloat(
+                                    initialValue = 1f,
+                                    targetValue = if (isLoading) 0.35f else 1f,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(700, easing = LinearEasing),
+                                        repeatMode = RepeatMode.Reverse,
+                                    ),
+                                    label = "pulseAlpha",
+                                )
+                                IconButton(
+                                    onClick = onTranslateClick,
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .alpha(if (isLoading) pulseAlpha else 1f),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Translate,
+                                        contentDescription = "Translate",
+                                        tint = iconTint,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                             if (address.isNotEmpty()) {
                                 TonalIconButton(

@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.RestorePage
 import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -72,8 +71,6 @@ fun AppMenuSheet(
     onFindInPage: () -> Unit = {},
     onToggleDesktop: () -> Unit = {},
     desktopMode: Boolean = false,
-    onTranslate: () -> Unit = {},
-    translated: Boolean = false,
     onPrint: () -> Unit = {},
     onSaveOffline: () -> Unit = {},
     onIncognito: () -> Unit = {},
@@ -151,16 +148,6 @@ fun AppMenuSheet(
                             active = desktopMode,
                         ) {
                             onToggleDesktop()
-                            onHide()
-                        },
-                    )
-                    add(
-                        MenuAction(
-                            icon = Icons.Filled.Translate,
-                            title = stringResource(R.string.menu_translate),
-                            active = translated,
-                        ) {
-                            onTranslate()
                             onHide()
                         },
                     )

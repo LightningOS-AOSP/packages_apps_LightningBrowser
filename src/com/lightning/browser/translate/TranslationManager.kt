@@ -48,6 +48,23 @@ object TranslationManager {
     @Volatile
     private var cachedDomScript: String? = null
 
+    @Volatile
+    private var enabled: Boolean = true
+
+    fun setEnabled(value: Boolean) {
+        if (enabled == value) return
+        enabled = value
+        if (!value) {
+            autoTranslateHosts.clear()
+            lastDetectedLangs.clear()
+            _tabStates.value.keys.toList().forEach { tabId ->
+                BergamotEngine.cancelTab(tabId)
+                tabWebViews[tabId]?.evaluateJavascript("window.__lightningTranslator && window.__lightningTranslator.showOriginal();", null)
+            }
+            _tabStates.value = emptyMap()
+        }
+    }
+
     private const val DETECT_SNIPPET = """
 (function() {
     var docLang = (document.documentElement && document.documentElement.lang) || '';
@@ -105,6 +122,7 @@ object TranslationManager {
     }
 
     fun onPageStarted(tabId: String, url: String? = null) {
+        BergamotEngine.cancelTab(tabId)
         tabWebViews[tabId]?.evaluateJavascript("window.__lightningTranslator && window.__lightningTranslator.stop();", null)
         hostOf(url)?.let { tabHosts[tabId] = it }
         lastDetectedLangs.remove(tabId)
@@ -121,6 +139,7 @@ object TranslationManager {
     }
 
     fun detectPageLanguage(context: Context, tabId: String, url: String? = null) {
+        if (!enabled) return
         val host = hostOf(url ?: tabWebViews[tabId]?.url)?.also { tabHosts[tabId] = it } ?: tabHosts[tabId]
         val current = _tabStates.value[tabId]
         if (current is TabTranslationState.Translating ||
@@ -181,6 +200,7 @@ object TranslationManager {
         targetLang: String = defaultTargetLanguage(),
         sourceLangOverride: String? = null,
     ) {
+        if (!enabled) return
         val webView = tabWebViews[tabId] ?: return
         val appContext = context.applicationContext
         val knownSource = sourceLangOverride
@@ -209,37 +229,19 @@ object TranslationManager {
         }
     }
 
-    fun toggleOriginal(tabId: String) {
-        val current = _tabStates.value[tabId] as? TabTranslationState.Translated ?: return
-        val wv = tabWebViews[tabId]
-        if (current.showingOriginal) {
-            updateState(tabId, current.copy(showingOriginal = false, bannerHidden = false))
-            val startCmd = "window.__lightningTranslator && window.__lightningTranslator.start(${JSONObject.quote(tabId)}, ${JSONObject.quote(current.from)}, ${JSONObject.quote(current.to)});"
-            wv?.evaluateJavascript(startCmd, null)
-        } else {
-            updateState(tabId, current.copy(showingOriginal = true, bannerHidden = false))
-            wv?.evaluateJavascript("window.__lightningTranslator && window.__lightningTranslator.showOriginal();", null)
-        }
-    }
-
-    fun dismissBanner(tabId: String) {
-        when (val current = _tabStates.value[tabId]) {
-            is TabTranslationState.Translated ->
-                updateState(tabId, current.copy(bannerHidden = true))
-            is TabTranslationState.Translating -> stopTab(tabId)
-            is TabTranslationState.Prompt,
-            is TabTranslationState.ChooseLanguage,
-            is TabTranslationState.Error ->
-                updateState(tabId, TabTranslationState.Idle)
-            else -> Unit
-        }
-    }
-
     fun stopTab(tabId: String) {
         val host = tabHosts[tabId] ?: hostOf(tabWebViews[tabId]?.url)
         host?.let { autoTranslateHosts.remove(it) }
+        BergamotEngine.cancelTab(tabId)
         tabWebViews[tabId]?.evaluateJavascript("window.__lightningTranslator && window.__lightningTranslator.showOriginal();", null)
-        updateState(tabId, TabTranslationState.Idle)
+        val detected = lastDetectedLangs[tabId]
+        val target = defaultTargetLanguage()
+        val nextState = if (enabled && detected != null && detected != target && ModelRepository.canTranslate(detected, target)) {
+            TabTranslationState.Prompt(detected, target)
+        } else {
+            TabTranslationState.Idle
+        }
+        updateState(tabId, nextState)
     }
 
     private fun handleTabMessage(context: Context, tabId: String, raw: String) {

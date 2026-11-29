@@ -113,7 +113,6 @@ import com.lightning.browser.privacy.PurgeManager
 import com.lightning.browser.ui.components.PurgeConfirmDialog
 import com.lightning.browser.ui.settings.ProtectedSitesScreen
 import com.lightning.browser.translate.TabTranslationState
-import com.lightning.browser.translate.BergamotEngine
 import com.lightning.browser.translate.TranslationManager
 import com.lightning.browser.ui.BrowserStore
 import com.lightning.browser.ui.bar.LightningBottomBar
@@ -397,6 +396,7 @@ fun LightningBrowserRoot(
     var tabPreviewsEnabled by remember { mutableStateOf(BrowserStore.loadTabPreviewsEnabled(context)) }
     var readingTimeEnabled by remember { mutableStateOf(BrowserStore.loadReadingTimeEnabled(context)) }
     var waybackEnabled by remember { mutableStateOf(BrowserStore.loadWaybackEnabled(context)) }
+    var translateEnabled by remember { mutableStateOf(BrowserStore.loadTranslateEnabled(context)) }
     var duplicateTabWarningEnabled by remember { mutableStateOf(BrowserStore.loadDuplicateTabWarningEnabled(context)) }
     var recentlyClosedEnabled by remember { mutableStateOf(BrowserStore.loadRecentlyClosedEnabled(context)) }
     var autoCloseInactiveEnabled by remember { mutableStateOf(BrowserStore.loadAutoCloseInactiveEnabled(context)) }
@@ -662,6 +662,16 @@ fun LightningBrowserRoot(
     }
     LaunchedEffect(waybackEnabled) {
         if (!incognito) BrowserStore.saveWaybackEnabled(context, waybackEnabled)
+    }
+    LaunchedEffect(translateEnabled) {
+        if (!incognito) BrowserStore.saveTranslateEnabled(context, translateEnabled)
+        TranslationManager.setEnabled(translateEnabled)
+        if (translateEnabled && screen == LightningScreen.BROWSER) {
+            val tab = tabs.getOrNull(activeIndex)
+            if (tab != null && (tab.url.startsWith("http://", true) || tab.url.startsWith("https://", true))) {
+                TranslationManager.detectPageLanguage(context, tab.id, tab.url)
+            }
+        }
     }
     LaunchedEffect(duplicateTabWarningEnabled) {
         if (!incognito) BrowserStore.saveDuplicateTabWarningEnabled(context, duplicateTabWarningEnabled)
@@ -1616,6 +1626,11 @@ fun LightningBrowserRoot(
                 BrowserStore.BarScrollBehavior.TOP_ALWAYS -> chromeVisible
             }
     var lastBarInteractionToken by remember { mutableStateOf(0L) }
+    val rootTranslateStates by TranslationManager.tabStates.collectAsState()
+    val rootTranslateState = tabs.getOrNull(activeIndex)?.id?.let { rootTranslateStates[it] }
+        ?: TabTranslationState.Idle
+    val isTranslatingNow = rootTranslateState is TabTranslationState.Translating ||
+        rootTranslateState is TabTranslationState.Downloading
     LaunchedEffect(
         chromeVisible,
         lastBarInteractionToken,
@@ -1625,6 +1640,7 @@ fun LightningBrowserRoot(
         activeMediaRequest,
         showQuickArc,
         showMenu,
+        isTranslatingNow,
     ) {
         if (screen == LightningScreen.BROWSER &&
             floatingToolbarsEnabled &&
@@ -1632,7 +1648,8 @@ fun LightningBrowserRoot(
             !inPictureInPicture &&
             activeMediaRequest == null &&
             !showQuickArc &&
-            !showMenu
+            !showMenu &&
+            !isTranslatingNow
         ) {
             delay(3000L)
             chromeVisible = false
@@ -2340,6 +2357,8 @@ fun LightningBrowserRoot(
                         onWaybackChange = { waybackEnabled = it },
                         onAutoCloseInactiveChange = { autoCloseInactiveEnabled = it },
                         onAutoCloseInactiveDaysChange = { autoCloseInactiveDays = it },
+                        translateEnabled = translateEnabled,
+                        onTranslateEnabledChange = { translateEnabled = it },
                         onOpenTranslateLanguages = { navigateTo(LightningScreen.TRANSLATE_LANGUAGES) },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
                     )
@@ -2501,6 +2520,9 @@ fun LightningBrowserRoot(
                         !currentTab.private &&
                         currentTab.domain.isNotEmpty() &&
                         bookmarks.any { it.domain == currentTab.domain }
+                    val barTranslateStates by TranslationManager.tabStates.collectAsState()
+                    val barTranslateState = currentTab?.id?.let { barTranslateStates[it] }
+                        ?: TabTranslationState.Idle
                     LightningBottomBar(
                         floating = floatingToolbarsEnabled && screen == LightningScreen.BROWSER,
                         unified = isUnifiedBottom,
@@ -2575,6 +2597,23 @@ fun LightningBrowserRoot(
                             }
                         },
                         onMenu = { showMenu = true },
+                        translateState = barTranslateState,
+                        onTranslateClick = {
+                            lastBarInteractionToken++
+                            val tab = currentTab ?: return@LightningBottomBar
+                            when (val st = barTranslateState) {
+                                is TabTranslationState.Prompt -> TranslationManager.translateTab(
+                                    context = context,
+                                    tabId = tab.id,
+                                    targetLang = st.to,
+                                    sourceLangOverride = st.from,
+                                )
+                                is TabTranslationState.Translated,
+                                is TabTranslationState.Translating,
+                                is TabTranslationState.Downloading -> TranslationManager.stopTab(tab.id)
+                                else -> TranslationManager.translateTab(context, tab.id)
+                            }
+                        },
                     )
                 }
             }
@@ -2638,14 +2677,6 @@ fun LightningBrowserRoot(
                     }
                 },
             )
-            LaunchedEffect(showMenu, screen) {
-                if (showMenu && screen == LightningScreen.BROWSER) {
-                    BergamotEngine.warmup(context)
-                }
-            }
-            val translateStates by TranslationManager.tabStates.collectAsState()
-            val activeTabId = tabs.getOrNull(activeIndex)?.id
-            val activeTranslateState = activeTabId?.let { translateStates[it] }
             AppMenuSheet(
                 visible = showMenu,
                 onHide = { showMenu = false },
@@ -2658,34 +2689,6 @@ fun LightningBrowserRoot(
                     val tab = tabs.getOrNull(activeIndex)
                     if (tab != null) {
                         tabs[activeIndex] = tab.copy(desktopMode = !tab.desktopMode)
-                    }
-                },
-                translated = activeTranslateState is TabTranslationState.Translated ||
-                    activeTranslateState is TabTranslationState.Translating ||
-                    activeTranslateState is TabTranslationState.Downloading ||
-                    activeTranslateState is TabTranslationState.ChooseLanguage,
-                onTranslate = {
-                    val tab = tabs.getOrNull(activeIndex)
-                    if (tab != null) {
-                        when (val liveState = TranslationManager.tabStates.value[tab.id]) {
-                            is TabTranslationState.Translated,
-                            is TabTranslationState.Translating,
-                            is TabTranslationState.Downloading,
-                            is TabTranslationState.ChooseLanguage -> {
-                                TranslationManager.stopTab(tab.id)
-                            }
-                            is TabTranslationState.Prompt -> {
-                                TranslationManager.translateTab(
-                                    context = context,
-                                    tabId = tab.id,
-                                    targetLang = liveState.to,
-                                    sourceLangOverride = liveState.from,
-                                )
-                            }
-                            else -> {
-                                TranslationManager.translateTab(context, tab.id)
-                            }
-                        }
                     }
                 },
                 onPrint = { openPrintSheet() },

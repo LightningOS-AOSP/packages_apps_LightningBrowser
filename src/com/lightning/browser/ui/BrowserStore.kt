@@ -77,6 +77,7 @@ object BrowserStore {
     private const val KEY_TAB_PREVIEWS = "tab_previews"
     private const val KEY_CLIPBOARD_PROMPT = "clipboard_url_prompt"
     private const val KEY_WAYBACK_FALLBACK = "wayback_fallback"
+    private const val KEY_TRANSLATE_ENABLED = "translate_enabled"
     private const val KEY_DUPLICATE_TAB_WARNING = "duplicate_tab_warning"
     private const val KEY_RECENTLY_CLOSED_ENABLED = "recently_closed_enabled"
     private const val KEY_DL_SAVE_FOLDER = "dl_save_folder"
@@ -430,6 +431,13 @@ object BrowserStore {
 
     fun saveWaybackEnabled(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_WAYBACK_FALLBACK, value).apply()
+    }
+
+    fun loadTranslateEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TRANSLATE_ENABLED, true)
+
+    fun saveTranslateEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TRANSLATE_ENABLED, value).apply()
     }
 
     fun loadDuplicateTabWarningEnabled(context: Context): Boolean =

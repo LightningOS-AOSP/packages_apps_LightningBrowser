@@ -72,6 +72,8 @@ fun BrowsingScreen(
     onWaybackChange: (Boolean) -> Unit,
     onAutoCloseInactiveChange: (Boolean) -> Unit,
     onAutoCloseInactiveDaysChange: (Int) -> Unit,
+    translateEnabled: Boolean = true,
+    onTranslateEnabledChange: (Boolean) -> Unit = {},
     onOpenTranslateLanguages: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -182,15 +184,25 @@ fun BrowsingScreen(
             title = stringResource(R.string.translate_section_title),
             subtitle = stringResource(R.string.translate_section_subtitle),
         ) {
-            GroupedColumn(1) { i, shape ->
-                SettingsRow(
-                    icon = Icons.Filled.Translate,
-                    title = stringResource(R.string.translate_languages_title),
-                    summary = stringResource(R.string.translate_languages_summary),
-                    onClick = onOpenTranslateLanguages,
-                    shape = shape,
-                    index = i,
-                )
+            GroupedColumn(2) { i, shape ->
+                if (i == 0) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.translate_enabled_title),
+                        summary = stringResource(R.string.translate_enabled_summary),
+                        checked = translateEnabled,
+                        onCheckedChange = onTranslateEnabledChange,
+                        shape = shape,
+                    )
+                } else {
+                    SettingsRow(
+                        icon = Icons.Filled.Translate,
+                        title = stringResource(R.string.translate_languages_title),
+                        summary = stringResource(R.string.translate_languages_summary),
+                        onClick = onOpenTranslateLanguages,
+                        shape = shape,
+                        index = i,
+                    )
+                }
             }
         }
     }
