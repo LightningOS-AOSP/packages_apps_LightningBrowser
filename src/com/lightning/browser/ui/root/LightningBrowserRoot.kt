@@ -113,6 +113,7 @@ import com.lightning.browser.privacy.PurgeManager
 import com.lightning.browser.ui.components.PurgeConfirmDialog
 import com.lightning.browser.ui.settings.ProtectedSitesScreen
 import com.lightning.browser.translate.TabTranslationState
+import com.lightning.browser.translate.BergamotEngine
 import com.lightning.browser.translate.TranslationManager
 import com.lightning.browser.ui.BrowserStore
 import com.lightning.browser.ui.bar.LightningBottomBar
@@ -2637,6 +2638,11 @@ fun LightningBrowserRoot(
                     }
                 },
             )
+            LaunchedEffect(showMenu, screen) {
+                if (showMenu && screen == LightningScreen.BROWSER) {
+                    BergamotEngine.warmup(context)
+                }
+            }
             val translateStates by TranslationManager.tabStates.collectAsState()
             val activeTabId = tabs.getOrNull(activeIndex)?.id
             val activeTranslateState = activeTabId?.let { translateStates[it] }

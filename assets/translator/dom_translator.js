@@ -135,28 +135,53 @@
         pendingBatch = [];
 
         if (document.body) {
-            const nodes = collectTranslatableUnits(document.body);
-            const initialCount = Math.min(30, nodes.length);
+            const allNodes = collectTranslatableUnits(document.body);
+            const vh = window.innerHeight || 900;
+            const visibleNodes = [];
+            const restNodes = [];
+            for (let i = 0; i < allNodes.length; i++) {
+                const n = allNodes[i];
+                const r = n.getBoundingClientRect ? n.getBoundingClientRect() : null;
+                if (r && r.width > 0 && r.height > 0 && r.bottom >= -100 && r.top <= vh * 1.5) {
+                    visibleNodes.push(n);
+                } else {
+                    restNodes.push(n);
+                }
+            }
+            const nodes = visibleNodes.concat(restNodes);
+
+            const initialCount = Math.min(8, nodes.length);
             for (let i = 0; i < initialCount; i++) {
                 enqueueNode(nodes[i]);
             }
             if (pendingBatch.length > 0) {
+                if (batchTimer) {
+                    clearTimeout(batchTimer);
+                    batchTimer = null;
+                }
                 flushBatch();
             }
 
             let index = initialCount;
             function queueNextChunk() {
                 if (!active || index >= nodes.length) return;
-                const chunkEnd = Math.min(index + 20, nodes.length);
+                const chunkEnd = Math.min(index + 16, nodes.length);
                 for (; index < chunkEnd; index++) {
                     enqueueNode(nodes[index]);
                 }
+                if (pendingBatch.length > 0) {
+                    if (batchTimer) {
+                        clearTimeout(batchTimer);
+                        batchTimer = null;
+                    }
+                    flushBatch();
+                }
                 if (index < nodes.length) {
-                    setTimeout(queueNextChunk, 60);
+                    setTimeout(queueNextChunk, 16);
                 }
             }
             if (index < nodes.length) {
-                setTimeout(queueNextChunk, 80);
+                setTimeout(queueNextChunk, 16);
             }
 
             if (typeof MutationObserver !== "undefined") {

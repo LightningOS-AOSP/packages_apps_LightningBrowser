@@ -171,6 +171,8 @@ object TranslationManager {
         val knownSource = sourceLangOverride
             ?: (_tabStates.value[tabId] as? TabTranslationState.Prompt)?.from
             ?: lastDetectedLangs[tabId]
+        updateState(tabId, TabTranslationState.Translating(knownSource ?: "", targetLang))
+        BergamotEngine.warmup(appContext)
         if (knownSource != null && knownSource != targetLang && ModelRepository.canTranslate(knownSource, targetLang)) {
             startTranslation(appContext, tabId, knownSource, targetLang)
             return
@@ -186,6 +188,7 @@ object TranslationManager {
                 updateState(tabId, TabTranslationState.ChooseLanguage(detected))
             } else {
                 lastDetectedLangs[tabId] = detected
+                updateState(tabId, TabTranslationState.Translating(detected, targetLang))
                 startTranslation(appContext, tabId, detected, targetLang)
             }
         }
@@ -208,6 +211,7 @@ object TranslationManager {
         when (val current = _tabStates.value[tabId]) {
             is TabTranslationState.Translated ->
                 updateState(tabId, current.copy(bannerHidden = true))
+            is TabTranslationState.Translating -> stopTab(tabId)
             is TabTranslationState.Prompt,
             is TabTranslationState.ChooseLanguage,
             is TabTranslationState.Error ->
@@ -271,6 +275,8 @@ object TranslationManager {
             return
         }
 
+        updateState(tabId, TabTranslationState.Translating(from, to))
+        BergamotEngine.warmup(context.applicationContext)
         scope.launch {
             val collector = launch {
                 ModelRepository.downloadProgress.collect { dp ->
@@ -283,13 +289,12 @@ object TranslationManager {
             collector.cancel()
 
             result.onSuccess {
+                if (_tabStates.value[tabId] is TabTranslationState.Idle) return@onSuccess
                 updateState(tabId, TabTranslationState.Translating(from, to))
                 val wv = tabWebViews[tabId]
                 val script = domScript(context)
-                wv?.evaluateJavascript(script) {
-                    val startCmd = "window.__lightningTranslator && window.__lightningTranslator.start(${JSONObject.quote(tabId)}, ${JSONObject.quote(from)}, ${JSONObject.quote(to)});"
-                    wv.evaluateJavascript(startCmd, null)
-                }
+                val startCmd = "window.__lightningTranslator && window.__lightningTranslator.start(${JSONObject.quote(tabId)}, ${JSONObject.quote(from)}, ${JSONObject.quote(to)});"
+                wv?.evaluateJavascript("$script\n$startCmd", null)
             }.onFailure { err ->
                 updateState(tabId, TabTranslationState.Error(err.message ?: "Model download failed"))
             }

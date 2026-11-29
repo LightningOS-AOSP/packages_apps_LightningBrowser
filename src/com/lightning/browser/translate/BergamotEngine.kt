@@ -115,6 +115,13 @@ object BergamotEngine {
         }
     }
 
+    fun warmup(context: Context) {
+        if (engineWebView != null && replyProxy != null) return
+        scope.launch {
+            runCatching { ensureEngine(context) }
+        }
+    }
+
     suspend fun translateBatch(
         context: Context,
         tabId: String,
