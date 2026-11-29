@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +72,7 @@ fun BrowsingScreen(
     onWaybackChange: (Boolean) -> Unit,
     onAutoCloseInactiveChange: (Boolean) -> Unit,
     onAutoCloseInactiveDaysChange: (Int) -> Unit,
+    onOpenTranslateLanguages: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -172,6 +174,22 @@ fun BrowsingScreen(
                     checked = item.checked,
                     onCheckedChange = item.onCheckedChange,
                     shape = shape,
+                )
+            }
+        }
+
+        SettingsSection(
+            title = stringResource(R.string.translate_section_title),
+            subtitle = stringResource(R.string.translate_section_subtitle),
+        ) {
+            GroupedColumn(1) { i, shape ->
+                SettingsRow(
+                    icon = Icons.Filled.Translate,
+                    title = stringResource(R.string.translate_languages_title),
+                    summary = stringResource(R.string.translate_languages_summary),
+                    onClick = onOpenTranslateLanguages,
+                    shape = shape,
+                    index = i,
                 )
             }
         }

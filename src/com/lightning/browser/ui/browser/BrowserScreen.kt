@@ -1160,6 +1160,7 @@ fun BrowserScreen(
             LaunchedEffect(activeTranslateState, activeTab?.id) {
                 val tabId = activeTab?.id ?: return@LaunchedEffect
                 when (activeTranslateState) {
+                    is TabTranslationState.Idle -> showTranslateLangDialog = false
                     is TabTranslationState.ChooseLanguage -> showTranslateLangDialog = true
                     is TabTranslationState.Prompt -> {
                         delay(8_000L)
@@ -1177,10 +1178,10 @@ fun BrowserScreen(
                 }
             }
             val showTranslateBanner = when (activeTranslateState) {
-                is TabTranslationState.Idle,
-                is TabTranslationState.ChooseLanguage -> false
-                is TabTranslationState.Translated -> !activeTranslateState.bannerHidden
-                else -> true
+                is TabTranslationState.Prompt,
+                is TabTranslationState.Downloading,
+                is TabTranslationState.Error -> true
+                else -> false
             }
             androidx.compose.animation.AnimatedVisibility(
                 visible = showTranslateBanner &&
@@ -2643,6 +2644,9 @@ private fun BrowserPage(
                             lastReadingTimeUrl = url
                             config.onReadingTime(null)
                             scheduleReadingTime(view, url)
+                            if (url.startsWith("http://", true) || url.startsWith("https://", true)) {
+                                TranslationManager.detectPageLanguage(context, config.tab.id)
+                            }
                         }
                     }
 
@@ -2707,12 +2711,12 @@ private fun BrowserPage(
                 }
             }.also {
                 webViews[index] = it
+                TranslationManager.attachTabWebView(tab.id, it)
                 if (tab.url.isNotEmpty() && loadedUrls[index] != tab.url) {
                     loadedUrls[index] = tab.url
                     it.loadUrl(tab.url)
                 }
             }).also { wv ->
-                TranslationManager.attachTabWebView(tab.id, wv)
                 (wv.parent as? ViewGroup)?.removeView(wv)
                 wv.visibility = if (isVisibleLayer) View.VISIBLE else View.GONE
                 if (isActive) wv.onResume() else if (!isVisibleLayer) wv.onPause()

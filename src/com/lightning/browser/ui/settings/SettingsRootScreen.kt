@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +62,7 @@ fun SettingsRootScreen(
     onOpenControls: () -> Unit,
     onOpenQuickArc: () -> Unit = onOpenControls,
     onOpenBrowsing: () -> Unit,
+    onOpenTranslateLanguages: () -> Unit = onOpenBrowsing,
     onOpenAppearance: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenDns: () -> Unit = onOpenPrivacy,
@@ -213,6 +215,13 @@ fun SettingsRootScreen(
             summary = "$browsingTitle · ${stringResource(R.string.browsing_recently_closed_summary)}",
             keywords = "reopen restore history",
             onClick = onOpenBrowsing,
+        ),
+        SettingsSearchEntry(
+            icon = Icons.Filled.Translate,
+            title = stringResource(R.string.translate_languages_title),
+            summary = "$browsingTitle · ${stringResource(R.string.translate_languages_summary)}",
+            keywords = "translate translation offline languages download models",
+            onClick = onOpenTranslateLanguages,
         ),
         SettingsSearchEntry(
             icon = Icons.Filled.Language,

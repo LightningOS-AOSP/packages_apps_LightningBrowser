@@ -1,13 +1,12 @@
 package com.lightning.browser.translate
 
 import android.content.Context
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
-import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,14 +34,54 @@ object TranslationManager {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val tabWebViews = ConcurrentHashMap<String, WebView>()
-    private val tabProxies = ConcurrentHashMap<String, JavaScriptReplyProxy>()
-    private val pendingMode = ConcurrentHashMap<String, String>()
-    private val pendingTargetLangs = ConcurrentHashMap<String, String>()
+    private val lastDetectedLangs = ConcurrentHashMap<String, String>()
     private val _tabStates = MutableStateFlow<Map<String, TabTranslationState>>(emptyMap())
     val tabStates: StateFlow<Map<String, TabTranslationState>> = _tabStates.asStateFlow()
 
     @Volatile
     private var cachedDomScript: String? = null
+
+    private const val DETECT_SNIPPET = """
+(function() {
+    var docLang = (document.documentElement && document.documentElement.lang) || '';
+    if (!docLang && document.querySelector) {
+        var meta = document.querySelector('meta[http-equiv="content-language"]') || 
+                   document.querySelector('meta[name="language"]') ||
+                   document.querySelector('meta[property="og:locale"]');
+        if (meta) docLang = meta.getAttribute('content') || '';
+    }
+    var sample = '';
+    var elements = document.querySelectorAll ? 
+        document.querySelectorAll('article p, main p, [role="main"] p, p, h1, h2, h3, article, section') : [];
+    var chunks = [];
+    var totalLen = 0;
+    for (var i = 0; i < elements.length && totalLen < 1500; i++) {
+        var txt = (elements[i].innerText || elements[i].textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt.length >= 20) {
+            chunks.push(txt);
+            totalLen += txt.length;
+        }
+    }
+    if (chunks.length > 0) {
+        sample = chunks.join(' ');
+    } else if (document.body) {
+        sample = (document.body.innerText || document.body.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+    }
+    return JSON.stringify({ docLang: docLang, sample: sample.slice(0, 1500) });
+})()
+"""
+
+    private class LightningTranslationBridge(
+        private val context: Context,
+        private val tabId: String,
+    ) {
+        @JavascriptInterface
+        fun postMessage(raw: String) {
+            scope.launch(Dispatchers.Main) {
+                handleTabMessage(context.applicationContext, tabId, raw)
+            }
+        }
+    }
 
     private fun domScript(context: Context): String =
         cachedDomScript ?: context.assets.open("translator/dom_translator.js")
@@ -52,28 +91,25 @@ object TranslationManager {
     fun attachTabWebView(tabId: String, webView: WebView) {
         if (tabWebViews[tabId] === webView) return
         tabWebViews[tabId] = webView
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            runCatching {
-                WebViewCompat.addWebMessageListener(
-                    webView,
-                    "__lightningBridge",
-                    setOf("*"),
-                ) { _, message, _, _, proxy ->
-                    tabProxies[tabId] = proxy
-                    val raw = message.data ?: return@addWebMessageListener
-                    handleTabMessage(webView.context.applicationContext, tabId, raw)
-                }
-            }
-        }
+        webView.addJavascriptInterface(
+            LightningTranslationBridge(webView.context.applicationContext, tabId),
+            "__lightningNativeBridge",
+        )
     }
 
     fun onPageStarted(tabId: String) {
-        tabProxies[tabId]?.let { proxy ->
-            runCatching { proxy.postMessage(JSONObject().put("type", "stop").toString()) }
-        }
-        pendingMode.remove(tabId)
-        pendingTargetLangs.remove(tabId)
+        tabWebViews[tabId]?.evaluateJavascript("window.__lightningTranslator && window.__lightningTranslator.stop();", null)
+        lastDetectedLangs.remove(tabId)
         updateState(tabId, TabTranslationState.Idle)
+    }
+
+    private fun unquoteJsString(raw: String?): String {
+        if (raw == null || raw == "null" || raw.isBlank()) return ""
+        return if (raw.startsWith("\"") && raw.endsWith("\"") && raw.length >= 2) {
+            runCatching { org.json.JSONTokener(raw).nextValue().toString() }.getOrDefault(raw)
+        } else {
+            raw
+        }
     }
 
     fun detectPageLanguage(context: Context, tabId: String) {
@@ -83,18 +119,38 @@ object TranslationManager {
             current is TabTranslationState.Translated
         ) return
         val webView = tabWebViews[tabId] ?: return
-        val appContext = context.applicationContext
-        val script = domScript(appContext)
-        pendingMode[tabId] = "prompt"
-        webView.evaluateJavascript(script) {
-            val proxy = tabProxies[tabId]
-            if (proxy != null) {
-                proxy.postMessage(JSONObject().put("type", "detect").put("tabId", tabId).toString())
-            } else {
-                webView.evaluateJavascript(
-                    "window.__lightningTranslator && window.__lightningTranslator.detect(${JSONObject.quote(tabId)});",
-                    null,
-                )
+        executeLanguageDetection(context.applicationContext, tabId, webView, isRetry = false)
+    }
+
+    private fun executeLanguageDetection(
+        context: Context,
+        tabId: String,
+        webView: WebView,
+        isRetry: Boolean,
+    ) {
+        webView.evaluateJavascript(DETECT_SNIPPET) { rawResult ->
+            val jsonString = unquoteJsString(rawResult)
+            val json = runCatching { JSONObject(jsonString) }.getOrNull() ?: return@evaluateJavascript
+            val docLang = json.optString("docLang")
+            val sample = json.optString("sample")
+
+            if (sample.length < 35 && !isRetry) {
+                scope.launch {
+                    delay(800L)
+                    val wv = tabWebViews[tabId] ?: return@launch
+                    executeLanguageDetection(context, tabId, wv, isRetry = true)
+                }
+                return@evaluateJavascript
+            }
+
+            val detected = LanguageDetector.detect(docLang, sample)
+            val target = defaultTargetLanguage()
+            if (detected != target && ModelRepository.canTranslate(detected, target)) {
+                lastDetectedLangs[tabId] = detected
+                val cur = _tabStates.value[tabId]
+                if (cur == null || cur is TabTranslationState.Idle) {
+                    updateState(tabId, TabTranslationState.Prompt(detected, target))
+                }
             }
         }
     }
@@ -112,42 +168,39 @@ object TranslationManager {
     ) {
         val webView = tabWebViews[tabId] ?: return
         val appContext = context.applicationContext
-        val script = domScript(appContext)
-        webView.evaluateJavascript(script) {
-            if (sourceLangOverride != null) {
-                startTranslation(appContext, tabId, sourceLangOverride, targetLang)
+        val knownSource = sourceLangOverride
+            ?: (_tabStates.value[tabId] as? TabTranslationState.Prompt)?.from
+            ?: lastDetectedLangs[tabId]
+        if (knownSource != null && knownSource != targetLang && ModelRepository.canTranslate(knownSource, targetLang)) {
+            startTranslation(appContext, tabId, knownSource, targetLang)
+            return
+        }
+
+        webView.evaluateJavascript(DETECT_SNIPPET) { rawResult ->
+            val jsonString = unquoteJsString(rawResult)
+            val json = runCatching { JSONObject(jsonString) }.getOrNull()
+            val docLang = json?.optString("docLang").orEmpty()
+            val sample = json?.optString("sample").orEmpty()
+            val detected = LanguageDetector.detect(docLang, sample)
+            if (detected == targetLang) {
+                updateState(tabId, TabTranslationState.ChooseLanguage(detected))
             } else {
-                pendingMode[tabId] = "translate"
-                pendingTargetLangs[tabId] = targetLang
-                val proxy = tabProxies[tabId]
-                if (proxy != null) {
-                    proxy.postMessage(JSONObject().put("type", "detect").put("tabId", tabId).toString())
-                } else {
-                    webView.evaluateJavascript(
-                        "window.__lightningTranslator && window.__lightningTranslator.detect(${JSONObject.quote(tabId)});",
-                        null,
-                    )
-                }
+                lastDetectedLangs[tabId] = detected
+                startTranslation(appContext, tabId, detected, targetLang)
             }
         }
     }
 
     fun toggleOriginal(tabId: String) {
         val current = _tabStates.value[tabId] as? TabTranslationState.Translated ?: return
-        val proxy = tabProxies[tabId] ?: return
+        val wv = tabWebViews[tabId]
         if (current.showingOriginal) {
             updateState(tabId, current.copy(showingOriginal = false, bannerHidden = false))
-            proxy.postMessage(
-                JSONObject()
-                    .put("type", "start")
-                    .put("tabId", tabId)
-                    .put("from", current.from)
-                    .put("to", current.to)
-                    .toString(),
-            )
+            val startCmd = "window.__lightningTranslator && window.__lightningTranslator.start(${JSONObject.quote(tabId)}, ${JSONObject.quote(current.from)}, ${JSONObject.quote(current.to)});"
+            wv?.evaluateJavascript(startCmd, null)
         } else {
             updateState(tabId, current.copy(showingOriginal = true, bannerHidden = false))
-            proxy.postMessage(JSONObject().put("type", "restore").toString())
+            wv?.evaluateJavascript("window.__lightningTranslator && window.__lightningTranslator.showOriginal();", null)
         }
     }
 
@@ -164,64 +217,40 @@ object TranslationManager {
     }
 
     fun stopTab(tabId: String) {
-        tabProxies[tabId]?.let { proxy ->
-            runCatching { proxy.postMessage(JSONObject().put("type", "restore").toString()) }
-        }
+        tabWebViews[tabId]?.evaluateJavascript("window.__lightningTranslator && window.__lightningTranslator.showOriginal();", null)
         updateState(tabId, TabTranslationState.Idle)
     }
 
     private fun handleTabMessage(context: Context, tabId: String, raw: String) {
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
-        when (json.optString("type")) {
-            "detect" -> {
-                val docLang = json.optString("docLang")
-                val sample = json.optString("sample")
-                val detected = LanguageDetector.detect(docLang, sample)
-                val mode = pendingMode.remove(tabId) ?: "prompt"
-                val target = pendingTargetLangs.remove(tabId) ?: defaultTargetLanguage()
-                if (mode == "prompt") {
-                    if (detected != target && ModelRepository.canTranslate(detected, target)) {
-                        val cur = _tabStates.value[tabId]
-                        if (cur == null || cur is TabTranslationState.Idle) {
-                            updateState(tabId, TabTranslationState.Prompt(detected, target))
-                        }
-                    }
-                } else {
-                    if (detected == target) {
-                        updateState(tabId, TabTranslationState.ChooseLanguage(detected))
-                    } else {
-                        startTranslation(context, tabId, detected, target)
-                    }
+        if (json.optString("type") != "batch") return
+        val from = json.optString("from")
+        val to = json.optString("to")
+        val items = json.optJSONArray("items") ?: return
+        if (items.length() == 0) return
+        scope.launch {
+            runCatching {
+                val translated = BergamotEngine.translateBatch(
+                    context = context,
+                    tabId = tabId,
+                    from = from,
+                    to = to,
+                    items = items,
+                )
+                if (_tabStates.value[tabId] is TabTranslationState.Idle) return@launch
+                val wv = tabWebViews[tabId]
+                val applyCmd = "window.__lightningTranslator && window.__lightningTranslator.apply(${translated});"
+                wv?.evaluateJavascript(applyCmd, null)
+                val cur = _tabStates.value[tabId]
+                if (cur is TabTranslationState.Translating) {
+                    updateState(tabId, TabTranslationState.Translated(from, to, showingOriginal = false, bannerHidden = true))
                 }
-            }
-            "batch" -> {
-                val from = json.optString("from")
-                val to = json.optString("to")
-                val items = json.optJSONArray("items") ?: return
-                if (items.length() == 0) return
-                scope.launch {
-                    runCatching {
-                        val translated = BergamotEngine.translateBatch(
-                            context = context,
-                            tabId = tabId,
-                            from = from,
-                            to = to,
-                            items = items,
-                        )
-                        tabProxies[tabId]?.postMessage(
-                            JSONObject()
-                                .put("type", "apply")
-                                .put("items", translated)
-                                .toString(),
-                        )
-                        val cur = _tabStates.value[tabId]
-                        if (cur is TabTranslationState.Translating) {
-                            updateState(tabId, TabTranslationState.Translated(from, to, showingOriginal = false))
-                        }
-                    }.onFailure { err ->
-                        updateState(tabId, TabTranslationState.Error(err.message ?: "Translation failed"))
-                    }
+            }.onFailure { err ->
+                val msg = err.message.orEmpty()
+                if (msg == "removed by filter" || msg == "Engine released" || _tabStates.value[tabId] is TabTranslationState.Idle) {
+                    return@onFailure
                 }
+                updateState(tabId, TabTranslationState.Error(msg.ifBlank { "Translation failed" }))
             }
         }
     }
@@ -255,20 +284,11 @@ object TranslationManager {
 
             result.onSuccess {
                 updateState(tabId, TabTranslationState.Translating(from, to))
-                val proxy = tabProxies[tabId]
-                val startMsg = JSONObject()
-                    .put("type", "start")
-                    .put("tabId", tabId)
-                    .put("from", from)
-                    .put("to", to)
-                    .toString()
-                if (proxy != null) {
-                    proxy.postMessage(startMsg)
-                } else {
-                    tabWebViews[tabId]?.evaluateJavascript(
-                        "window.__lightningTranslator && window.__lightningTranslator.start(${JSONObject.quote(tabId)}, ${JSONObject.quote(from)}, ${JSONObject.quote(to)});",
-                        null,
-                    )
+                val wv = tabWebViews[tabId]
+                val script = domScript(context)
+                wv?.evaluateJavascript(script) {
+                    val startCmd = "window.__lightningTranslator && window.__lightningTranslator.start(${JSONObject.quote(tabId)}, ${JSONObject.quote(from)}, ${JSONObject.quote(to)});"
+                    wv.evaluateJavascript(startCmd, null)
                 }
             }.onFailure { err ->
                 updateState(tabId, TabTranslationState.Error(err.message ?: "Model download failed"))

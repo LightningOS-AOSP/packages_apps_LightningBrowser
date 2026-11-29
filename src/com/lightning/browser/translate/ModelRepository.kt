@@ -136,6 +136,109 @@ object ModelRepository {
             files.any { it.startsWith("lex.") }
     }
 
+    fun pairsForLanguage(lang: String): List<String> =
+        listOfNotNull(
+            "${lang}en".takeIf { it in availablePairs },
+            "en${lang}".takeIf { it in availablePairs },
+        )
+
+    fun isLanguageDownloaded(context: Context, lang: String): Boolean {
+        val pairs = pairsForLanguage(lang)
+        if (pairs.isEmpty()) return false
+        return pairs.any { isPairDownloaded(context, it) }
+    }
+
+    fun getLanguageStorageSize(context: Context, lang: String): Long {
+        val root = modelRootDir(context)
+        return pairsForLanguage(lang).sumOf { pair ->
+            val dir = File(root, pair)
+            if (dir.exists()) dir.listFiles()?.sumOf { it.length() } ?: 0L else 0L
+        }
+    }
+
+    fun getTotalStorageSize(context: Context): Long {
+        val root = modelRootDir(context)
+        return if (root.exists()) {
+            root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        } else {
+            0L
+        }
+    }
+
+    fun deleteLanguage(context: Context, lang: String) {
+        val root = modelRootDir(context)
+        pairsForLanguage(lang).forEach { pair ->
+            File(root, pair).deleteRecursively()
+        }
+        writeRegistryJson(context)
+    }
+
+    fun deleteAllLanguages(context: Context) {
+        val root = modelRootDir(context)
+        root.listFiles()?.forEach { file ->
+            if (file.isDirectory) file.deleteRecursively()
+            else if (file.name != "registry.json") file.delete()
+        }
+        writeRegistryJson(context)
+    }
+
+    suspend fun downloadLanguage(context: Context, lang: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val pairs = pairsForLanguage(lang)
+            if (pairs.isEmpty()) {
+                val msg = "No offline models available for ${displayName(lang)}"
+                _downloadProgress.value = DownloadProgress.Error(msg)
+                return@withContext Result.failure(IllegalArgumentException(msg))
+            }
+
+            try {
+                val missing = pairs.filter { !isPairDownloaded(context, it) }
+                if (missing.isNotEmpty()) {
+                    for ((pairIdx, pair) in missing.withIndex()) {
+                        val pFrom = pair.substring(0, 2)
+                        val pTo = pair.substring(2, 4)
+                        val label = "${displayName(pFrom)} \u2192 ${displayName(pTo)}"
+                        val remoteFiles = fetchRemoteModelFiles(pFrom, pTo)
+                        if (remoteFiles.isEmpty()) {
+                            throw IllegalStateException("No model files found for $label")
+                        }
+                        val pairDir = File(modelRootDir(context), pair).apply { mkdirs() }
+                        val totalFiles = remoteFiles.size
+                        remoteFiles.forEachIndexed { fileIdx, rf ->
+                            val baseProgress = (pairIdx.toFloat() + fileIdx.toFloat() / totalFiles) / missing.size
+                            _downloadProgress.value = DownloadProgress.Downloading(
+                                pair = pair,
+                                progress = baseProgress,
+                                label = label,
+                            )
+                            downloadFile(
+                                url = "$ATTACHMENTS_CDN/${rf.location}",
+                                target = File(pairDir, rf.name),
+                                expectedSize = rf.size.coerceAtLeast(1L),
+                                onChunk = { fileFrac ->
+                                    val p = (pairIdx + (fileIdx + fileFrac) / totalFiles) / missing.size
+                                    _downloadProgress.value = DownloadProgress.Downloading(
+                                        pair = pair,
+                                        progress = p.coerceIn(0f, 0.99f),
+                                        label = label,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+                if (missing.isNotEmpty() || !File(modelRootDir(context), "registry.json").exists()) {
+                    writeRegistryJson(context)
+                }
+                _downloadProgress.value = DownloadProgress.Ready
+                Result.success(Unit)
+            } catch (t: Throwable) {
+                val msg = t.message ?: "Model download failed"
+                _downloadProgress.value = DownloadProgress.Error(msg)
+                Result.failure(t)
+            }
+        }
+
     suspend fun ensureModels(context: Context, from: String, to: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             val pairs = requiredPairs(from, to)
@@ -181,7 +284,9 @@ object ModelRepository {
                         }
                     }
                 }
-                writeRegistryJson(context)
+                if (missing.isNotEmpty() || !File(modelRootDir(context), "registry.json").exists()) {
+                    writeRegistryJson(context)
+                }
                 _downloadProgress.value = DownloadProgress.Ready
                 Result.success(Unit)
             } catch (t: Throwable) {
@@ -323,15 +428,40 @@ object ModelRepository {
 
 object LanguageDetector {
 
+    private val latinStopwords = mapOf(
+        "en" to setOf("the", "and", "is", "in", "to", "of", "that", "it", "with", "as", "for", "was", "on", "are", "by", "this", "have", "from", "at", "which", "be", "has", "not", "an", "they", "we"),
+        "es" to setOf("el", "la", "de", "en", "que", "los", "del", "las", "por", "con", "para", "una", "un", "es", "se", "no", "al", "como", "más", "mas", "pero", "sus", "sobre", "este", "entre"),
+        "fr" to setOf("le", "la", "de", "en", "et", "du", "des", "pour", "avec", "une", "un", "dans", "les", "est", "que", "sur", "pas", "au", "ce", "qui", "par", "ont", "sont", "plus", "ces"),
+        "de" to setOf("der", "die", "das", "und", "in", "den", "von", "zu", "dem", "mit", "sich", "des", "auf", "für", "fuer", "ist", "im", "nicht", "ein", "eine", "als", "auch", "es", "an", "zur"),
+        "pt" to setOf("de", "em", "para", "com", "um", "uma", "os", "as", "não", "nao", "do", "da", "dos", "das", "que", "por", "como", "mais", "se", "no", "na", "nos", "nas", "pelo", "pela"),
+        "it" to setOf("il", "la", "che", "di", "in", "un", "una", "per", "non", "sono", "del", "dei", "con", "nel", "ed", "le", "si", "da", "più", "piu", "ha", "questo", "nella", "degli", "anche"),
+        "nl" to setOf("de", "het", "en", "van", "ik", "te", "dat", "die", "in", "een", "hij", "niet", "op", "is", "met", "voor", "zijn", "was", "maar", "om", "ook", "naar", "aan", "over"),
+        "pl" to setOf("na", "do", "że", "ze", "to", "się", "sie", "nie", "jak", "ale", "jest", "po", "tak", "za", "co", "od", "dla", "przez", "oraz", "przy", "tym", "czy", "tylko", "jego"),
+        "tr" to setOf("ve", "bir", "bu", "da", "de", "için", "icin", "ile", "ne", "çok", "cok", "daha", "gibi", "ama", "kadar", "ancak", "yok", "ben", "her", "olan", "olarak", "sonra", "en"),
+        "vi" to setOf("và", "va", "của", "cua", "là", "la", "có", "co", "trong", "để", "de", "một", "mot", "các", "cac", "cho", "được", "duoc", "những", "nhung", "người", "nguoi", "với", "voi", "không", "khong"),
+        "id" to setOf("dan", "di", "yang", "untuk", "ini", "dari", "dalam", "tidak", "dengan", "ke", "pada", "adalah", "itu", "ada", "mereka", "akan", "kita", "bisa", "juga", "oleh", "telah"),
+        "ro" to setOf("de", "și", "si", "în", "in", "la", "cu", "pe", "din", "un", "să", "sa", "nu", "este", "care", "ca", "mai", "pentru", "prin", "fost", "acest", "sunt", "au"),
+        "cs" to setOf("se", "na", "že", "ze", "do", "to", "je", "ve", "jak", "pro", "ale", "si", "za", "po", "jsem", "jsou", "nebo", "byl", "od", "když", "kdyz", "tak", "být"),
+        "da" to setOf("og", "at", "en", "til", "er", "af", "på", "pa", "for", "med", "den", "der", "så", "sa", "som", "de", "ikke", "et", "om", "men", "var", "fra", "sig"),
+        "fi" to setOf("ja", "on", "ei", "se", "että", "etta", "kuin", "hän", "han", "mutta", "niin", "kun", "oli", "myös", "myos", "jos", "vain", "tai", "ovat", "joka", "he", "sen", "kanssa"),
+        "sv" to setOf("och", "att", "det", "som", "en", "på", "pa", "är", "ar", "av", "för", "for", "med", "till", "den", "har", "de", "inte", "om", "ett", "men", "var", "från", "fran", "sig"),
+        "hu" to setOf("az", "és", "es", "hogy", "nem", "egy", "van", "meg", "is", "mint", "volt", "kell", "el", "ha", "már", "mar", "csak", "mert", "vagy", "ki", "úgy", "ugy", "lesz"),
+        "ca" to setOf("de", "la", "el", "en", "que", "per", "del", "les", "un", "una", "dels", "es", "no", "amb", "com", "més", "mes", "al", "pel", "als", "però", "pero", "fins"),
+        "hr" to setOf("na", "da", "se", "za", "su", "od", "pa", "iz", "kako", "što", "sto", "ali", "ne", "kao", "sve", "do", "po", "bilo", "samo", "može", "moze", "ovo", "kod"),
+        "sk" to setOf("sa", "na", "že", "ze", "do", "to", "je", "vo", "ako", "pre", "ale", "si", "za", "po", "sú", "su", "bol", "len", "keď", "ked", "ako", "už", "uz", "pri"),
+        "sl" to setOf("in", "da", "pa", "se", "na", "ki", "je", "za", "so", "po", "kot", "iz", "do", "od", "ne", "bi", "ter", "tudi", "lahko", "bo", "pri", "kot"),
+        "lt" to setOf("ir", "tai", "kad", "su", "iš", "is", "į", "i", "kaip", "dėl", "del", "ne", "apie", "jis", "ji", "nuo", "tai", "kur", "ar", "po"),
+        "lv" to setOf("un", "ir", "ar", "par", "ka", "no", "uz", "kā", "ka", "lai", "vai", "arī", "ari", "to", "pie", "tas", "tā", "ta", "bija"),
+        "et" to setOf("ja", "on", "ei", "et", "see", "ka", "kui", "mis", "ta", "aga", "oma", "nii", "siis", "nagu", "või", "voi", "kes", "juba", "ära", "ara"),
+        "sq" to setOf("dhe", "të", "te", "në", "ne", "një", "nje", "me", "për", "per", "se", "ka", "nga", "më", "me", "jo", "si", "ky", "kjo", "ai", "ajo"),
+    )
+
     fun detect(docLang: String, sample: String): String {
         val normalizedDoc = docLang.trim().lowercase()
             .substringBefore('-')
             .substringBefore('_')
-        if (normalizedDoc.length == 2 && normalizedDoc != "un" && normalizedDoc != "zz") {
-            return normalizedDoc
-        }
-        if (sample.isBlank()) return "en"
 
+        // 1. Script-based detection (unambiguous for non-Latin scripts)
         var cyrillic = 0
         var devanagari = 0
         var tamil = 0
@@ -343,7 +473,6 @@ object LanguageDetector {
         var arabic = 0
         var hebrew = 0
         var greek = 0
-        var latin = 0
 
         for (ch in sample) {
             when (ch.code) {
@@ -358,53 +487,60 @@ object LanguageDetector {
                 in 0x0600..0x06FF -> arabic++
                 in 0x0590..0x05FF -> hebrew++
                 in 0x0370..0x03FF -> greek++
-                in 0x0041..0x024F -> latin++
             }
         }
 
-        val scriptCounts = listOf(
-            "ru" to cyrillic,
-            "hi" to devanagari,
-            "ta" to tamil,
-            "te" to telugu,
-            "kn" to kannada,
-            "ml" to malayalam,
-            "bn" to bengali,
-            "gu" to gujarati,
-            "fa" to arabic,
-            "he" to hebrew,
-            "el" to greek,
-        )
-        val topScript = scriptCounts.maxByOrNull { it.second }
-        if (topScript != null && topScript.second > latin && topScript.second >= 6) {
-            if (topScript.first == "ru" && (sample.contains('і') || sample.contains('ї') || sample.contains('є'))) {
-                return "uk"
+        if (cyrillic >= 8) {
+            if (sample.contains('і') || sample.contains('ї') || sample.contains('є') || sample.contains('ґ')) return "uk"
+            if (sample.contains('ў')) return "be"
+            if (sample.contains(" на ") || sample.contains(" за ") || sample.contains(" от ") || sample.contains(" да ")) return "bg"
+            return "ru"
+        }
+        if (devanagari >= 6) return "hi"
+        if (tamil >= 6) return "ta"
+        if (telugu >= 6) return "te"
+        if (kannada >= 6) return "kn"
+        if (malayalam >= 6) return "ml"
+        if (bengali >= 6) return "bn"
+        if (gujarati >= 6) return "gu"
+        if (arabic >= 6) return "fa"
+        if (hebrew >= 6) return "he"
+        if (greek >= 6) return "el"
+
+        // 2. Tokenize words for Latin stopword analysis
+        val words = sample.lowercase().split(Regex("[^\\p{L}]+")).filter { it.length >= 2 }
+        if (words.size >= 4) {
+            val enStopwords = latinStopwords["en"].orEmpty()
+            val enScore = words.count { it in enStopwords }
+
+            var bestLang = ""
+            var bestScore = 0
+            for ((lang, stopSet) in latinStopwords) {
+                if (lang == "en") continue
+                val score = words.count { it in stopSet }
+                if (score > bestScore) {
+                    bestScore = score
+                    bestLang = lang
+                }
             }
-            return topScript.first
+
+            // Strong non-English match - takes priority even if template declared <html lang="en">
+            if (bestScore >= 2 && bestScore > enScore) {
+                return bestLang
+            }
+            // Definite English match
+            if (enScore >= 3 && enScore >= (bestScore * 1.5)) {
+                return "en"
+            }
         }
 
-        val lower = " ${sample.lowercase()} "
-        val stopwordHints = listOf(
-            "es" to listOf(" el ", " la ", " los ", " las ", " que ", " para ", " con ", " por ", " una ", " del "),
-            "fr" to listOf(" le ", " la ", " les ", " des ", " est ", " une ", " dans ", " pour ", " avec ", " sur "),
-            "de" to listOf(" der ", " die ", " das ", " und ", " ist ", " ein ", " eine ", " nicht ", " mit ", " für "),
-            "pt" to listOf(" não ", " para ", " com ", " uma ", " dos ", " das ", " que ", " por ", " como ", " mais "),
-            "it" to listOf(" che ", " per ", " con ", " una ", " sono ", " della ", " delle ", " nel ", " gli ", " più "),
-            "nl" to listOf(" het ", " een ", " van ", " voor ", " met ", " dat ", " zijn ", " niet ", " maar ", " naar "),
-            "pl" to listOf(" się ", " jest ", " nie ", " dla ", " oraz ", " przez ", " przy ", " tym ", " jak ", " czy "),
-            "tr" to listOf(" bir ", " için ", " olan ", " ile ", " değil ", " çok ", " daha ", " gibi ", " ama ", " bu "),
-            "vi" to listOf(" của ", " và ", " trong ", " cho ", " không ", " với ", " một ", " những ", " được ", " người "),
-            "id" to listOf(" yang ", " dan ", " untuk ", " dengan ", " tidak ", " dari ", " dalam ", " ini ", " itu ", " pada "),
-        )
-        var bestLang = "en"
-        var bestScore = 1
-        for ((lang, words) in stopwordHints) {
-            val score = words.count { lower.contains(it) }
-            if (score > bestScore) {
-                bestScore = score
-                bestLang = lang
+        // 3. Fallback to document declaration if valid
+        if (normalizedDoc.length == 2 && normalizedDoc != "un" && normalizedDoc != "zz") {
+            if (ModelRepository.supportedLanguages.any { it.code == normalizedDoc }) {
+                return normalizedDoc
             }
         }
-        return bestLang
+
+        return "en"
     }
 }

@@ -161,6 +161,7 @@ import com.lightning.browser.ui.settings.SettingsRootScreen
 import com.lightning.browser.ui.settings.SitePermissionsScreen
 import com.lightning.browser.ui.settings.StartupBehavior
 import com.lightning.browser.ui.settings.StartupScreen
+import com.lightning.browser.ui.settings.TranslateLanguagesScreen
 import com.lightning.browser.ui.tabs.BrowserTab
 import com.lightning.browser.ui.tabs.ClosedTab
 import java.util.UUID
@@ -185,7 +186,7 @@ data class DuplicateTabWarning(
 )
 
 enum class LightningScreen {
-    HOME, TABS, PRIVATE_TABS, SAVED_PAGES, RECENTLY_CLOSED, PRINT, PDF_VIEWER, SETTINGS, APPEARANCE, CONTROLS, QUICK_ARC, SCREENSHOT_SETTINGS, BROWSING, DNS, PRIVACY, SEARCH_ENGINE, SEARCH_SUGGESTIONS, DOWNLOADS, DOWNLOAD_SETTINGS, CONTENT_TYPE_RULES, ABOUT, BOOKMARKS, HISTORY,
+    HOME, TABS, PRIVATE_TABS, SAVED_PAGES, RECENTLY_CLOSED, PRINT, PDF_VIEWER, SETTINGS, APPEARANCE, CONTROLS, QUICK_ARC, SCREENSHOT_SETTINGS, BROWSING, TRANSLATE_LANGUAGES, DNS, PRIVACY, SEARCH_ENGINE, SEARCH_SUGGESTIONS, DOWNLOADS, DOWNLOAD_SETTINGS, CONTENT_TYPE_RULES, ABOUT, BOOKMARKS, HISTORY,
     SITE_PERMISSIONS, PROTECTED_SITES, BROWSER, STARTUP
 }
 
@@ -1577,6 +1578,7 @@ fun LightningBrowserRoot(
             LightningScreen.SITE_PERMISSIONS, LightningScreen.PROTECTED_SITES -> navigateBack(LightningScreen.PRIVACY)
             LightningScreen.QUICK_ARC, LightningScreen.SCREENSHOT_SETTINGS -> navigateBack(LightningScreen.CONTROLS)
             LightningScreen.SEARCH_SUGGESTIONS -> navigateBack(LightningScreen.SEARCH_ENGINE)
+            LightningScreen.TRANSLATE_LANGUAGES -> navigateBack(LightningScreen.BROWSING)
             LightningScreen.CONTENT_TYPE_RULES -> navigateBack(LightningScreen.DOWNLOAD_SETTINGS)
             LightningScreen.SAVED_PAGES, LightningScreen.RECENTLY_CLOSED -> navigateBack(LightningScreen.TABS)
             LightningScreen.PRINT -> {
@@ -2265,6 +2267,7 @@ fun LightningBrowserRoot(
                         onOpenControls = { navigateTo(LightningScreen.CONTROLS) },
                         onOpenQuickArc = { navigateTo(LightningScreen.QUICK_ARC) },
                         onOpenBrowsing = { navigateTo(LightningScreen.BROWSING) },
+                        onOpenTranslateLanguages = { navigateTo(LightningScreen.TRANSLATE_LANGUAGES) },
                         onOpenAppearance = { navigateTo(LightningScreen.APPEARANCE) },
                         onOpenPrivacy = { navigateTo(LightningScreen.PRIVACY) },
                         onOpenDns = { navigateTo(LightningScreen.DNS) },
@@ -2336,7 +2339,11 @@ fun LightningBrowserRoot(
                         onWaybackChange = { waybackEnabled = it },
                         onAutoCloseInactiveChange = { autoCloseInactiveEnabled = it },
                         onAutoCloseInactiveDaysChange = { autoCloseInactiveDays = it },
+                        onOpenTranslateLanguages = { navigateTo(LightningScreen.TRANSLATE_LANGUAGES) },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
+                    )
+                    LightningScreen.TRANSLATE_LANGUAGES -> TranslateLanguagesScreen(
+                        onBack = { navigateBack(LightningScreen.BROWSING) },
                     )
                     LightningScreen.STARTUP -> StartupScreen(
                         startupBehavior = startupBehavior,
@@ -2647,15 +2654,31 @@ fun LightningBrowserRoot(
                         tabs[activeIndex] = tab.copy(desktopMode = !tab.desktopMode)
                     }
                 },
-                translated = activeTranslateState is TabTranslationState.Translated &&
-                    !activeTranslateState.showingOriginal,
+                translated = activeTranslateState is TabTranslationState.Translated ||
+                    activeTranslateState is TabTranslationState.Translating ||
+                    activeTranslateState is TabTranslationState.Downloading ||
+                    activeTranslateState is TabTranslationState.ChooseLanguage,
                 onTranslate = {
                     val tab = tabs.getOrNull(activeIndex)
                     if (tab != null) {
-                        if (activeTranslateState is TabTranslationState.Translated) {
-                            TranslationManager.toggleOriginal(tab.id)
-                        } else {
-                            TranslationManager.translateTab(context, tab.id)
+                        when (val liveState = TranslationManager.tabStates.value[tab.id]) {
+                            is TabTranslationState.Translated,
+                            is TabTranslationState.Translating,
+                            is TabTranslationState.Downloading,
+                            is TabTranslationState.ChooseLanguage -> {
+                                TranslationManager.stopTab(tab.id)
+                            }
+                            is TabTranslationState.Prompt -> {
+                                TranslationManager.translateTab(
+                                    context = context,
+                                    tabId = tab.id,
+                                    targetLang = liveState.to,
+                                    sourceLangOverride = liveState.from,
+                                )
+                            }
+                            else -> {
+                                TranslationManager.translateTab(context, tab.id)
+                            }
                         }
                     }
                 },

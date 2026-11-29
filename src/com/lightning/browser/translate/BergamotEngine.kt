@@ -149,7 +149,11 @@ object BergamotEngine {
         idleJob?.cancel()
         idleJob = scope.launch {
             delay(IDLE_TIMEOUT_MS)
-            destroyEngine()
+            if (pendingRequests.isEmpty()) {
+                destroyEngine()
+            } else {
+                scheduleIdleCleanup()
+            }
         }
     }
 
