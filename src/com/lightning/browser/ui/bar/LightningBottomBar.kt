@@ -84,6 +84,7 @@ import com.lightning.browser.ui.theme.LightningTheme
 fun LightningBottomBar(
     modifier: Modifier = Modifier,
     floating: Boolean = false,
+    translucent: Boolean = floating,
     unified: Boolean = false,
     address: String = "",
     favicon: Bitmap? = null,
@@ -169,8 +170,8 @@ fun LightningBottomBar(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val pillColor = if (floating) colors.surfaceContainerHighest.copy(alpha = 0.92f) else colors.surfaceContainerHighest
-        val pillElevation = if (floating) 12.dp else 10.dp
+        val pillColor = if (translucent) colors.surfaceContainerHighest.copy(alpha = 0.88f) else colors.surfaceContainerHighest
+        val pillElevation = if (translucent) 12.dp else 10.dp
 
         Surface(
             color = pillColor,

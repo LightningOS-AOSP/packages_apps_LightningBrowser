@@ -118,6 +118,12 @@
     <string name="find_in_page_prev">Previous match</string>
     <string name="find_in_page_next">Next match</string>
     <string name="find_in_page_close">Close find in page</string>
+    <string name="appearance_section_home_bg">Homepage background</string>
+    <string name="appearance_home_bg_enable">Show background image</string>
+    <string name="appearance_home_bg_enable_summary">Display a curated or custom wallpaper on the start page</string>
+    <string name="appearance_home_bg_auto">Auto</string>
+    <string name="appearance_home_bg_custom">Custom</string>
+    <string name="appearance_home_bg_ai_note">Built-in wallpapers generated with AI</string>
 
     <string name="back">Back</string>
 

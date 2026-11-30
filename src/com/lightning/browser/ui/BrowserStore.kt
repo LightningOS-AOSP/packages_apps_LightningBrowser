@@ -79,6 +79,8 @@ object BrowserStore {
     private const val KEY_WAYBACK_FALLBACK = "wayback_fallback"
     private const val KEY_TRANSLATE_ENABLED = "translate_enabled"
     private const val KEY_SITE_NOTIFICATION_PERMS = "site_notification_perms"
+    private const val KEY_HOME_WALLPAPER_ENABLED = "home_wallpaper_enabled"
+    private const val KEY_HOME_WALLPAPER_SOURCE = "home_wallpaper_source"
     private const val KEY_DUPLICATE_TAB_WARNING = "duplicate_tab_warning"
     private const val KEY_RECENTLY_CLOSED_ENABLED = "recently_closed_enabled"
     private const val KEY_DL_SAVE_FOLDER = "dl_save_folder"
@@ -456,6 +458,20 @@ object BrowserStore {
 
     fun clearSiteNotificationPermissions(context: Context) {
         prefs(context).edit().remove(KEY_SITE_NOTIFICATION_PERMS).apply()
+    }
+
+    fun loadHomeWallpaperEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HOME_WALLPAPER_ENABLED, true)
+
+    fun saveHomeWallpaperEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HOME_WALLPAPER_ENABLED, value).apply()
+    }
+
+    fun loadHomeWallpaperSource(context: Context): String =
+        prefs(context).getString(KEY_HOME_WALLPAPER_SOURCE, "").orEmpty()
+
+    fun saveHomeWallpaperSource(context: Context, value: String) {
+        prefs(context).edit().putString(KEY_HOME_WALLPAPER_SOURCE, value).apply()
     }
 
     fun loadDuplicateTabWarningEnabled(context: Context): Boolean =

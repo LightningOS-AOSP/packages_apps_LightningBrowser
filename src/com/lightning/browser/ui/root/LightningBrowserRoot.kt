@@ -395,6 +395,8 @@ fun LightningBrowserRoot(
     var quickArcItems by remember { mutableStateOf(BrowserStore.loadQuickArcItems(context)) }
     var tabPreviewsEnabled by remember { mutableStateOf(BrowserStore.loadTabPreviewsEnabled(context)) }
     var readingTimeEnabled by remember { mutableStateOf(BrowserStore.loadReadingTimeEnabled(context)) }
+    var homeWallpaperEnabled by remember { mutableStateOf(BrowserStore.loadHomeWallpaperEnabled(context)) }
+    var homeWallpaperSource by remember { mutableStateOf(BrowserStore.loadHomeWallpaperSource(context)) }
     var waybackEnabled by remember { mutableStateOf(BrowserStore.loadWaybackEnabled(context)) }
     var translateEnabled by remember { mutableStateOf(BrowserStore.loadTranslateEnabled(context)) }
     var duplicateTabWarningEnabled by remember { mutableStateOf(BrowserStore.loadDuplicateTabWarningEnabled(context)) }
@@ -655,6 +657,12 @@ fun LightningBrowserRoot(
     }
     LaunchedEffect(readingTimeEnabled) {
         if (!incognito) BrowserStore.saveReadingTimeEnabled(context, readingTimeEnabled)
+    }
+    LaunchedEffect(homeWallpaperEnabled) {
+        if (!incognito) BrowserStore.saveHomeWallpaperEnabled(context, homeWallpaperEnabled)
+    }
+    LaunchedEffect(homeWallpaperSource) {
+        if (!incognito) BrowserStore.saveHomeWallpaperSource(context, homeWallpaperSource)
     }
     LaunchedEffect(clipboardPromptEnabled) {
         if (!incognito) BrowserStore.saveClipboardPromptEnabled(context, clipboardPromptEnabled)
@@ -1667,8 +1675,12 @@ fun LightningBrowserRoot(
             screen == LightningScreen.PRIVATE_TABS ||
             (screen == LightningScreen.BROWSER && isBottomBarVisible)
         )
+    val homeHasWallpaper = screen == LightningScreen.HOME && homeWallpaperEnabled && !incognito
     val barPadding by animateDpAsState(
-        targetValue = if (showBar && !(screen == LightningScreen.BROWSER && floatingToolbarsEnabled)) {
+        targetValue = if (showBar &&
+            !(screen == LightningScreen.BROWSER && floatingToolbarsEnabled) &&
+            !homeHasWallpaper
+        ) {
             if (isUnifiedBottom) 104.dp else BAR_BOTTOM_PADDING
         } else {
             0.dp
@@ -1961,6 +1973,9 @@ fun LightningBrowserRoot(
                             showAddPinned = true
                         },
                         incognito = incognito,
+                        homeWallpaperEnabled = homeWallpaperEnabled,
+                        homeWallpaperSource = homeWallpaperSource,
+                        bottomContentPadding = if (homeHasWallpaper && showBar) BAR_BOTTOM_PADDING + 12.dp else 12.dp,
                         onRemovePinned = { site ->
                             pinnedSites.remove(site)
                             showBanner(R.string.home_pinned_removed)
@@ -2464,6 +2479,10 @@ fun LightningBrowserRoot(
                         onTabPreviewsChange = { tabPreviewsEnabled = it },
                         readingTimeEnabled = readingTimeEnabled,
                         onReadingTimeChange = { readingTimeEnabled = it },
+                        homeWallpaperEnabled = homeWallpaperEnabled,
+                        onHomeWallpaperEnabledChange = { homeWallpaperEnabled = it },
+                        homeWallpaperSource = homeWallpaperSource,
+                        onHomeWallpaperSourceChange = { homeWallpaperSource = it },
                         onBack = { navigateBack(LightningScreen.SETTINGS) },
                     )
                     LightningScreen.DNS -> DnsScreen(
@@ -2530,6 +2549,7 @@ fun LightningBrowserRoot(
                         ?: TabTranslationState.Idle
                     LightningBottomBar(
                         floating = floatingToolbarsEnabled && screen == LightningScreen.BROWSER,
+                        translucent = (floatingToolbarsEnabled && screen == LightningScreen.BROWSER) || homeHasWallpaper,
                         unified = isUnifiedBottom,
                         address = currentTab?.url?.ifEmpty { currentTab.domain }.orEmpty(),
                         favicon = browserFavicon,
