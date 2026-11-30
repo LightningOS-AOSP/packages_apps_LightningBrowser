@@ -21,9 +21,14 @@ import androidx.core.view.WindowCompat
 val LocalLightningColors = staticCompositionLocalOf { lightColors }
 val LocalLightningDark = staticCompositionLocalOf { false }
 
-enum class ThemeMode { LIGHT, DARK, SYSTEM }
+enum class ThemeMode { LIGHT, DARK, AMOLED, SYSTEM }
 
-fun lightningColorsFor(dark: Boolean) = if (dark) darkColors else lightColors
+fun lightningColorsFor(themeMode: ThemeMode, systemDark: Boolean): LightningColors = when (themeMode) {
+    ThemeMode.LIGHT -> lightColors
+    ThemeMode.DARK -> darkColors
+    ThemeMode.AMOLED -> amoledColors
+    ThemeMode.SYSTEM -> if (systemDark) darkColors else lightColors
+}
 
 @Composable
 fun LightningTheme(
@@ -33,10 +38,10 @@ fun LightningTheme(
     val systemDark = isSystemInDarkTheme()
     val dark = when (themeMode) {
         ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
+        ThemeMode.DARK, ThemeMode.AMOLED -> true
         ThemeMode.SYSTEM -> systemDark
     }
-    val colors = lightningColorsFor(dark)
+    val colors = lightningColorsFor(themeMode, systemDark)
     val colorScheme = if (dark) {
         darkColorScheme(
             surface = colors.surface,
@@ -92,7 +97,7 @@ fun LightningTheme(
                 val uiModeManager = view.context.getSystemService(UiModeManager::class.java)
                 val targetMode = when (themeMode) {
                     ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
-                    ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+                    ThemeMode.DARK, ThemeMode.AMOLED -> UiModeManager.MODE_NIGHT_YES
                     ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
                 }
                 uiModeManager?.setApplicationNightMode(targetMode)

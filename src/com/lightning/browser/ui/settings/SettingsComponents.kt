@@ -63,6 +63,7 @@ import com.lightning.browser.ui.theme.ThemeMode
 fun ThemeMode.label(): String = when (this) {
     ThemeMode.LIGHT -> stringResource(R.string.theme_light)
     ThemeMode.DARK -> stringResource(R.string.theme_dark)
+    ThemeMode.AMOLED -> stringResource(R.string.theme_amoled)
     ThemeMode.SYSTEM -> stringResource(R.string.theme_system)
 }
 

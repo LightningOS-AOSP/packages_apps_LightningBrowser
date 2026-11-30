@@ -78,6 +78,30 @@ val darkColors = LightningColors(
     onTertiary = Color(0xFF003736),
 )
 
+val amoledColors = LightningColors(
+    surface = Color(0xFF000000),
+    surfaceContainer = Color(0xFF101014),
+    surfaceContainerHigh = Color(0xFF18181E),
+    onSurface = Color(0xFFF2EEF5),
+    onSurfaceVariant = Color(0xFFA09CA8),
+    primary = Color(0xFFFFB02E),
+    onPrimary = Color(0xFF381E00),
+    primaryContainer = Color(0xFF3D2800),
+    onPrimaryContainer = Color(0xFFFFE2B3),
+    secondaryContainer = Color(0xFF261F36),
+    onSecondaryContainer = Color(0xFFE0D2FF),
+    tertiaryContainer = Color(0xFF003D45),
+    onTertiaryContainer = Color(0xFFAEF3FF),
+    outline = Color(0xFF34323C),
+    outlineVariant = Color(0xFF24232B),
+    surfaceContainerLow = Color(0xFF0A0A0D),
+    surfaceContainerHighest = Color(0xFF22222A),
+    secondary = Color(0xFFD8C6FF),
+    onSecondary = Color(0xFF32186B),
+    tertiary = Color(0xFF7CE0DE),
+    onTertiary = Color(0xFF003534),
+)
+
 data class Tone(val container: Color, val content: Color)
 
 /** Cycles primary / secondary / tertiary / solid-primary tones by index. */

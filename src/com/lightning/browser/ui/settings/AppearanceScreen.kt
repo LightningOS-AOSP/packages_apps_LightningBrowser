@@ -427,7 +427,7 @@ private fun SegmentedThemePicker(selected: ThemeMode, onSelect: (ThemeMode) -> U
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 ) {
                     Text(
                         text = mode.label(),
@@ -446,13 +446,7 @@ private fun SegmentedThemePicker(selected: ThemeMode, onSelect: (ThemeMode) -> U
 private fun ColumnScope.ThemePreview(themeMode: ThemeMode) {
     // The phone mock renders with the picked mode's token set so the choice
     // is felt before it is applied.
-    val systemDark = isSystemInDarkTheme()
-    val dark = when (themeMode) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        ThemeMode.SYSTEM -> systemDark
-    }
-    val preview = lightningColorsFor(dark)
+    val preview = lightningColorsFor(themeMode, isSystemInDarkTheme())
     Surface(
         color = preview.surface,
         shape = MaterialTheme.shapes.large,
