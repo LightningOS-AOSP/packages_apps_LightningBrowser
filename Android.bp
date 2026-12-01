@@ -19,6 +19,7 @@ android_library {
         "androidx.compose.ui_ui-text",
         "androidx.compose.ui_ui-unit",
         "androidx.lifecycle_lifecycle-runtime",
+        "androidx.webkit_webkit",
         "LightningBrowser-media3-common",
         "LightningBrowser-media3-exoplayer",
         "LightningBrowser-media3-session",
