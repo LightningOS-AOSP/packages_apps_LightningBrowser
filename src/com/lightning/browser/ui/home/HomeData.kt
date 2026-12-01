@@ -18,4 +18,5 @@ data class RecentPage(
     val domain: String,
     val icon: ImageVector,
     val tone: ChipTone,
+    val url: String = "",
 )

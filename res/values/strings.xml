@@ -6,6 +6,7 @@
     <string name="browser_suggestion_search">Search for “%1$s”</string>
     <string name="browser_clear_query">Clear</string>
     <string name="browser_refresh">Refresh</string>
+    <string name="webview_crashed_reloading">Page crashed. Reloading</string>
     <string name="browser_reading_time">~%1$d min read</string>
     <string name="browser_loading">Loading</string>
     <string name="home_recent_header">RECENT</string>
@@ -46,6 +47,39 @@
     <string name="menu_copy_url">Copy URL</string>
     <string name="menu_copy_url_copied">URL copied to clipboard</string>
     <string name="menu_find_in_page">Find in page</string>
+    <string name="menu_translate">Translate</string>
+    <string name="translate_prompt">Page is in %1$s</string>
+    <string name="translate_downloading">Downloading %1$s model…</string>
+    <string name="translate_translating">Translating to %1$s…</string>
+    <string name="translate_translated">Translated to %1$s</string>
+    <string name="translate_showing_original">Showing original</string>
+    <string name="translate_show_original">Original</string>
+    <string name="translate_show_translated">Translated</string>
+    <string name="translate_choose_language">Translate to</string>
+    <string name="translate_languages_title">Offline languages</string>
+    <string name="translate_languages_summary">Download languages for offline translation</string>
+    <string name="translate_section_title">Translate</string>
+    <string name="translate_section_subtitle">Manage offline translation and detection</string>
+    <string name="translate_enabled_title">Page translation</string>
+    <string name="translate_enabled_summary">Show translate icon in the address bar when a page is in another language</string>
+    <string name="translate_storage_used">Offline storage: %1$s</string>
+    <string name="translate_storage_empty">No languages downloaded</string>
+    <string name="translate_downloaded_header">Downloaded</string>
+    <string name="translate_available_header">Available to download</string>
+    <string name="translate_search_placeholder">Search languages…</string>
+    <string name="translate_privacy_notice">Translation models run 100% on-device. No page content ever leaves your phone.</string>
+    <string name="translate_delete_all">Delete all</string>
+    <string name="translate_download_all">Download all</string>
+    <string name="translate_download_all_confirm_title">Download all languages?</string>
+    <string name="translate_download_all_confirm_msg">This will download %1$d remaining languages and use %2$s of disk space on your device for offline translation.</string>
+    <string name="translate_downloading_all">Downloading all languages (%1$d%%)…</string>
+    <string name="translate_delete_confirm_title">Delete language model?</string>
+    <string name="translate_delete_confirm_msg">Delete the offline model for %1$s? You will need an internet connection to translate this language again.</string>
+    <string name="translate_delete_all_confirm_title">Delete all models?</string>
+    <string name="translate_delete_all_confirm_msg">Delete all downloaded offline language models and reclaim storage?</string>
+    <string name="translate_download_action">Download</string>
+    <string name="translate_downloading_progress">Downloading %1$d%%…</string>
+    <string name="translate_delete_action">Delete</string>
     <string name="menu_desktop_site">Desktop site</string>
     <string name="menu_print">Print</string>
     <string name="print_sheet_title">Print page</string>
@@ -84,6 +118,12 @@
     <string name="find_in_page_prev">Previous match</string>
     <string name="find_in_page_next">Next match</string>
     <string name="find_in_page_close">Close find in page</string>
+    <string name="appearance_section_home_bg">Homepage background</string>
+    <string name="appearance_home_bg_enable">Show background image</string>
+    <string name="appearance_home_bg_enable_summary">Display a curated or custom wallpaper on the start page</string>
+    <string name="appearance_home_bg_auto">Auto</string>
+    <string name="appearance_home_bg_custom">Custom</string>
+    <string name="appearance_home_bg_ai_note">Built-in wallpapers generated with AI</string>
 
     <string name="back">Back</string>
 
@@ -113,6 +153,7 @@
 
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="theme_amoled">AMOLED</string>
     <string name="theme_system">System default</string>
 
     <string name="appearance_title">Appearance</string>
@@ -146,6 +187,16 @@
     <string name="privacy_dns">Private DNS</string>
     <string name="privacy_fingerprint">Fingerprint protection</string>
     <string name="privacy_fingerprint_summary">Require biometrics to open the browser</string>
+    <string name="privacy_private_tabs">Private tabs</string>
+    <string name="privacy_private_tabs_summary">Enable private tabs protected by fingerprint or PIN</string>
+    <string name="privacy_private_lock_immediate">Lock immediately on exit</string>
+    <string name="privacy_private_lock_immediate_summary_on">Lock private tabs immediately after leaving them</string>
+    <string name="privacy_private_lock_immediate_summary_off">Keep private tabs unlocked for the whole session</string>
+    <string name="private_lock_title">Private tabs locked</string>
+    <string name="private_lock_subtitle">Unlock with fingerprint or PIN to view your private tabs</string>
+    <string name="private_lock_error">Authentication failed. Try again.</string>
+    <string name="private_tabs_title">Private tabs</string>
+    <string name="private_tabs_empty">No private tabs open</string>
     <string name="privacy_site_permissions">Site permissions</string>
     <string name="privacy_site_permissions_summary">Saved sign-ins and app permissions</string>
     <string name="privacy_clear_data">Clear browsing data</string>
@@ -154,6 +205,45 @@
     <string name="privacy_clear_confirm_body">This erases cookies, cached pages, site data, browsing history and recent searches.</string>
     <string name="privacy_clear">Clear</string>
     <string name="privacy_cleared">Browsing data cleared</string>
+
+    <string name="purge_title">Purge</string>
+    <string name="purge_button">Purge tabs and data</string>
+    <string name="purge_confirm_title">Purge browsing data?</string>
+    <string name="purge_confirm_body">This will close all open tabs, clear cache, and remove cookies.</string>
+    <string name="purge_confirm_protected_one">1 protected site will stay logged in.</string>
+    <string name="purge_confirm_protected_info">%1$d protected sites will stay logged in.</string>
+    <string name="purge_confirm_none_protected">No sites are protected. All logins will be removed.</string>
+    <string name="purge_confirm_action">Purge data</string>
+    <string name="purge_success_banner">Tabs and browsing data purged. Protected logins kept.</string>
+
+    <string name="privacy_protected_sites">Protected sites</string>
+    <string name="privacy_protected_sites_one">1 site keeps logins during data purge</string>
+    <string name="privacy_protected_sites_summary">%1$d sites keep logins during data purge</string>
+    <string name="privacy_protected_sites_empty_summary">No sites protected from data purge</string>
+    <string name="protected_sites_hero_title">Protected sites keep logins</string>
+    <string name="protected_sites_hero_subtitle">Cookies for these sites stay saved when you purge tabs and browsing data.</string>
+    <string name="protected_sites_empty">No protected sites yet. Add sites here to keep your logins safe during data purge.</string>
+    <string name="protected_sites_add">Protect a site</string>
+    <string name="protected_sites_add_hint">example.com</string>
+    <string name="protected_sites_add_title">Protect a site</string>
+    <string name="protected_sites_add_action">Protect site</string>
+    <string name="protected_sites_clear_all">Clear all</string>
+    <string name="protected_sites_clear_confirm">Remove all protected sites?</string>
+    <string name="protected_sites_clear_confirm_body">All protected sites will be removed. Future data purges will log out of all sites.</string>
+    <string name="privacy_auto_clean_history">Auto clean history</string>
+    <string name="privacy_auto_clean_history_summary">Automatically remove browsing history after a set time or on exit</string>
+    <string name="history_clean_never">Never</string>
+    <string name="history_clean_never_desc">Keep browsing history until cleared manually</string>
+    <string name="history_clean_1h">1 hour</string>
+    <string name="history_clean_1h_desc">Remove entries older than 1 hour</string>
+    <string name="history_clean_24h">24 hours</string>
+    <string name="history_clean_24h_desc">Remove entries older than 1 day</string>
+    <string name="history_clean_7d">7 days</string>
+    <string name="history_clean_7d_desc">Remove entries older than 1 week</string>
+    <string name="history_clean_30d">30 days</string>
+    <string name="history_clean_30d_desc">Remove entries older than 1 month</string>
+    <string name="history_clean_on_close">On close</string>
+    <string name="history_clean_on_close_desc">Clear history instantly when closing the browser completely</string>
 
     <string name="site_permissions_title">Site permissions</string>
     <string name="site_permissions_note">These are the sign-ins WebView remembers when a site asks for a username and password. They are stored on this device only.</string>
@@ -174,7 +264,8 @@
     <string name="home_pinned_removed">Pinned site removed</string>
 
     <string name="about_website_url">https://lightning-web-web.vercel.app</string>
-    <string name="about_licenses_body">Lightning Browser is Apache-2.0 licensed.\n\nIt builds on Chromium-inspired WebView APIs, AndroidX Compose (Apache-2.0), Kotlin (Apache-2.0) and a few MIT-licensed helpers. Full license texts ship with the AOSP build this browser is part of.</string>
+    <string name="about_licenses_body">Lightning Browser is licensed under the Apache License 2.0.\n\nThird party libraries and engines:\n\n• AndroidX Compose, Activity, Lifecycle &amp; WebKit (Apache 2.0)\n• Kotlin &amp; Kotlinx Coroutines (Apache 2.0)\n• Android Framework WebView APIs (Apache 2.0)\n• Bergamot Translator (MPL 2.0) &amp; Marian NMT (MIT): WebAssembly translation engine. Source at github.com/browsermt\n• Mozilla Translations Models (MPL 2.0): neural translation models. Source at github.com/mozilla\n• StevenBlack Unified Hosts (MIT): ad blocking list. Source at github.com/StevenBlack/hosts</string>
+    <string name="about_services_body">External network services used for optional browser features:\n\n• Wayback Machine: archived page fallback. Visit archive.org\n• Cloudflare DNS: DNS over HTTPS resolver. Visit cloudflare.com\n• Google Public DNS: DNS over HTTPS resolver. Visit dns.google\n• Quad9 DNS: DNS over HTTPS resolver. Visit quad9.net</string>
 
     <string name="search_engine_title">Search engine</string>
     <string name="search_engine_subtitle">Chosen from the address bar when you type a search.</string>
@@ -199,7 +290,7 @@
     <string name="search_engine_name_label">Search engine name</string>
     <string name="search_engine_name_hint">e.g., Mozilla Developer Network</string>
     <string name="search_engine_name_error">Please add a name.</string>
-    <string name="search_engine_url_label">URL with %s in place of search term</string>
+    <string name="search_engine_url_label">Search URL (e.g., https://example.com/search?q=%s)</string>
     <string name="search_engine_url_hint">e.g., https://developer.mozilla.org/search?q=%s</string>
     <string name="search_engine_url_error">Please enter a valid URL containing %s.</string>
     <string name="search_engine_keyword_label">Keyword (optional)</string>
@@ -274,9 +365,11 @@
     <string name="default_browser_prompt_dismiss">Not now</string>
 
     <string name="about_title">About</string>
-    <string name="about_version">Version 1.0</string>
-    <string name="about_licenses">Open-source licenses</string>
-    <string name="about_licenses_summary">Apache, MIT and GPL components</string>
+    <string name="about_version">Version 1.2</string>
+    <string name="about_licenses">Open source licenses</string>
+    <string name="about_licenses_summary">Apache 2.0, MPL 2.0 and MIT components</string>
+    <string name="about_services">Third party services</string>
+    <string name="about_services_summary">External network and lookup services</string>
     <string name="about_website">Website</string>
     <string name="about_website_summary">lightning-web-web.vercel.app</string>
 
@@ -338,6 +431,33 @@
     <string name="toolbar_behavior_top_always_desc">Keep top search bar visible while hiding bottom bar on scroll</string>
     <string name="toolbar_behavior_bottom_always">Bottom bar always visible</string>
     <string name="toolbar_behavior_bottom_always_desc">Keep bottom bar visible while hiding top search bar on scroll</string>
+    <string name="controls_floating_toolbars">Floating toolbar pills</string>
+    <string name="controls_floating_toolbars_summary">Float the search bar and bottom bar as independent pills inside webpages with no background</string>
+    <string name="controls_toolbar_layout_title">Toolbar layout</string>
+    <string name="controls_toolbar_layout_summary">Choose between separate top and bottom bars or a compact unified bottom pill</string>
+    <string name="toolbar_layout_top_bottom">Top &amp; bottom bars</string>
+    <string name="toolbar_layout_top_bottom_desc">Keep the search bar at the top and navigation controls at the bottom</string>
+    <string name="toolbar_layout_unified_bottom">Unified bottom pill</string>
+    <string name="toolbar_layout_unified_bottom_desc">Combine the search bar and navigation icons into one compact bottom pill</string>
+
+    <string name="controls_scrolling_screenshot">Full page scrolling screenshot</string>
+    <string name="controls_scrolling_screenshot_summary">Capture the entire webpage from top to bottom</string>
+    <string name="controls_screenshot_trigger_title">Screenshot trigger</string>
+    <string name="controls_screenshot_trigger_summary">Choose a gesture or menu tile to capture full pages</string>
+    <string name="screenshot_trigger_three_down">Three finger swipe down</string>
+    <string name="screenshot_trigger_three_down_desc">Swipe down with three fingers to override system gesture</string>
+    <string name="screenshot_trigger_three_up">Three finger swipe up</string>
+    <string name="screenshot_trigger_three_up_desc">Swipe up with three fingers to capture the full page</string>
+    <string name="screenshot_trigger_two_double_tap">Two finger double tap</string>
+    <string name="screenshot_trigger_two_double_tap_desc">Double tap anywhere on the page with two fingers</string>
+    <string name="screenshot_trigger_tile">Three dot menu tile</string>
+    <string name="screenshot_trigger_tile_desc">Show a Full screenshot tile in the webpage menu</string>
+    <string name="menu_scrolling_screenshot">Full screenshot</string>
+    <string name="media3_close">Close player</string>
+    <string name="media_pip">Picture in Picture</string>
+    <string name="screenshot_capturing">Capturing full page screenshot...</string>
+    <string name="screenshot_saved">Saved scrolling screenshot: %1$s</string>
+    <string name="screenshot_failed">Could not capture scrolling screenshot</string>
     <string name="appearance_tab_previews">Live tab previews</string>
     <string name="appearance_tab_previews_summary">Show page thumbnails on cards in All tabs</string>
     <string name="appearance_reading_time">Reading time estimate</string>
@@ -348,6 +468,15 @@
     <string name="browsing_duplicate_warning_summary">Warn when opening a URL already open in another tab</string>
     <string name="browsing_recently_closed">Recently closed tabs</string>
     <string name="browsing_recently_closed_summary">Keep closed tabs for 24 hours so you can reopen them</string>
+    <string name="browsing_auto_close_inactive">Auto close inactive tabs</string>
+    <string name="browsing_auto_close_inactive_summary">Automatically close tabs not viewed for a set number of days</string>
+    <string name="browsing_auto_close_days_title">Inactive period</string>
+    <string name="browsing_auto_close_days_one">After 1 day</string>
+    <string name="browsing_auto_close_days_many">After %1$d days</string>
+    <string name="browsing_auto_close_dialog_title">Close tabs inactive for</string>
+    <string name="browsing_auto_close_dialog_subtitle">Tabs not viewed for this many days will be closed automatically.</string>
+    <string name="browsing_auto_close_dialog_hint">Enter days (1 to 365)</string>
+    <string name="browsing_auto_close_days_unit">days</string>
 
     <string name="privacy_clipboard_prompt">Clipboard link prompt</string>
     <string name="privacy_clipboard_prompt_summary">Offer to open or paste links copied to your clipboard</string>
@@ -442,4 +571,53 @@
     <string name="tabs_recently_closed_just_now">Just now</string>
     <string name="tabs_recently_closed_search_hint">Search recently closed</string>
     <string name="tabs_recently_closed_empty">No recently closed tabs</string>
+
+    <string name="settings_section_browsing_search">Browsing &amp; search</string>
+    <string name="settings_section_look_feel">Look &amp; feel</string>
+    <string name="settings_section_privacy_about">Privacy &amp; about</string>
+
+    <string name="privacy_section_protection">Protection</string>
+    <string name="privacy_section_private_browsing">Private browsing</string>
+    <string name="privacy_section_history">History</string>
+    <string name="privacy_section_manage_data">Manage data</string>
+
+    <string name="controls_section_general">General</string>
+    <string name="controls_section_capture">Capture</string>
+    <string name="screenshot_settings_title">Scrolling screenshot</string>
+    <string name="controls_capture_off">Off</string>
+
+    <string name="browsing_section_tabs">Tabs</string>
+    <string name="browsing_section_recent">Recent activity</string>
+
+    <string name="appearance_section_theme">Theme</string>
+    <string name="appearance_section_display">Display</string>
+
+    <string name="dl_section_general">General</string>
+    <string name="dl_section_default_apps">Default apps</string>
+    <string name="dl_files_apps_link_title">File types &amp; apps</string>
+    <string name="dl_rules_summary_none">Using default actions</string>
+    <string name="dl_rules_summary_custom">%1$d customized</string>
+
+    <string name="search_section_engine">Search engine</string>
+    <string name="search_suggestions_link_title">Suggestions &amp; address bar</string>
+    <string name="search_suggestions_link_summary">Live autocomplete and address bar sources</string>
+    <string name="search_suggestions_show_summary">Fetch live autocomplete from your search engine</string>
+    <string name="search_suggestions_before_history_summary">Place search suggestions above browsing history</string>
+    <string name="search_suggestions_private_summary">Allow live suggestions in private tabs</string>
+    <string name="search_suggestions_device_header">From this device</string>
+    <string name="search_suggestions_web_header">From the web</string>
+
+    <string name="widget_search_pill_name">Lightning Search</string>
+    <string name="widget_search_pill_desc">Quick search bar with incognito shortcut</string>
+    <string name="widget_command_deck_name">Lightning Command Deck</string>
+    <string name="widget_command_deck_desc">Search bar with your pinned sites and quick browser actions</string>
+    <string name="widget_quick_bolt_name">Lightning Quick Bolt</string>
+    <string name="widget_quick_bolt_desc">Compact search and incognito launcher</string>
+    <string name="widget_search_hint">Search or enter URL</string>
+    <string name="widget_search_short">Search</string>
+    <string name="widget_incognito">Incognito</string>
+    <string name="widget_bookmarks">Bookmarks</string>
+    <string name="widget_downloads">Downloads</string>
+    <string name="widget_history">History</string>
+    <string name="widget_saved_pages">Saved</string>
 </resources>

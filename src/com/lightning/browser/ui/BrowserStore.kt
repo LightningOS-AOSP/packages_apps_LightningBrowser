@@ -3,6 +3,7 @@ package com.lightning.browser.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.lightning.browser.data.ProtectedDomainDatabase
 import com.lightning.browser.ui.home.PinnedSite
 import com.lightning.browser.ui.settings.Bookmark
 import com.lightning.browser.ui.settings.CustomSearchEngine
@@ -13,10 +14,14 @@ import com.lightning.browser.ui.settings.StartupBehavior
 import com.lightning.browser.ui.tabs.BrowserTab
 import com.lightning.browser.ui.tabs.ClosedTab
 import com.lightning.browser.ui.theme.ThemeMode
+import com.lightning.browser.widget.WidgetUpdater
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -39,6 +44,12 @@ object BrowserStore {
     private const val KEY_DNS_BYPASS = "dns_bypass"
     private const val KEY_AD_BLOCKING = "ad_blocking"
     private const val KEY_FINGERPRINT = "fingerprint_lock"
+    private const val KEY_PRIVATE_TABS_ENABLED = "private_tabs_enabled"
+    private const val KEY_PRIVATE_TAB_LOCK_IMMEDIATE = "private_tab_lock_immediate"
+    private const val KEY_SCROLLING_SCREENSHOT_ENABLED = "scrolling_screenshot_enabled"
+    private const val KEY_SCREENSHOT_TRIGGER = "scrolling_screenshot_trigger"
+    private const val KEY_AUTO_CLOSE_INACTIVE_ENABLED = "auto_close_inactive_enabled"
+    private const val KEY_AUTO_CLOSE_INACTIVE_DAYS = "auto_close_inactive_days"
     private const val KEY_TABS = "open_tabs"
     private const val KEY_ACTIVE_TAB = "active_tab_index"
     private const val KEY_STARTUP = "startup_behavior"
@@ -52,6 +63,8 @@ object BrowserStore {
     private const val KEY_QUICK_ARC_SIZE = "quick_arc_size"
     private const val KEY_QUICK_ARC_ITEMS = "quick_arc_items"
     private const val KEY_BAR_SCROLL_BEHAVIOR = "bar_scroll_behavior"
+    private const val KEY_FLOATING_TOOLBARS = "floating_toolbars"
+    private const val KEY_TOOLBAR_LAYOUT = "toolbar_layout"
     private const val KEY_SHOW_SEARCH_SUGGESTIONS = "show_search_suggestions"
     private const val KEY_SEARCH_SUGGESTIONS_BEFORE_HISTORY = "search_suggestions_before_history"
     private const val KEY_SEARCH_SUGGESTIONS_IN_PRIVATE = "search_suggestions_in_private"
@@ -65,6 +78,10 @@ object BrowserStore {
     private const val KEY_TAB_PREVIEWS = "tab_previews"
     private const val KEY_CLIPBOARD_PROMPT = "clipboard_url_prompt"
     private const val KEY_WAYBACK_FALLBACK = "wayback_fallback"
+    private const val KEY_TRANSLATE_ENABLED = "translate_enabled"
+    private const val KEY_SITE_NOTIFICATION_PERMS = "site_notification_perms"
+    private const val KEY_HOME_WALLPAPER_ENABLED = "home_wallpaper_enabled"
+    private const val KEY_HOME_WALLPAPER_SOURCE = "home_wallpaper_source"
     private const val KEY_DUPLICATE_TAB_WARNING = "duplicate_tab_warning"
     private const val KEY_RECENTLY_CLOSED_ENABLED = "recently_closed_enabled"
     private const val KEY_DL_SAVE_FOLDER = "dl_save_folder"
@@ -78,6 +95,7 @@ object BrowserStore {
     private const val KEY_CLOSED_TABS = "recently_closed_tabs"
     private const val KEY_PDF_POSITIONS = "pdf_positions"
     private const val KEY_PDF_NIGHT_MODE = "pdf_night_mode"
+    private const val KEY_HISTORY_AUTO_CLEAN = "history_auto_clean"
     private const val MAX_PDF_POSITIONS = 50
     const val MAX_CLOSED_TABS = 10
     const val CLOSED_TAB_EXPIRY_MS = 24L * 60L * 60L * 1000L
@@ -121,11 +139,12 @@ object BrowserStore {
             .edit()
             .putString(KEY_BOOKMARKS, array.toString())
             .apply()
+        WidgetUpdater.updateAll(context)
     }
 
     fun loadHistory(context: Context): List<HistoryEntry> {
         val raw = prefs(context).getString(KEY_HISTORY, null) ?: return emptyList()
-        return runCatching {
+        val entries = runCatching {
             val array = JSONArray(raw)
             buildList {
                 for (i in 0 until array.length()) {
@@ -137,10 +156,25 @@ object BrowserStore {
                         icon = siteIcon(domain),
                         tone = siteTone(domain),
                         timestamp = entry.optLong("timestamp", 0L),
+                        url = entry.optString("url", ""),
                     ))
                 }
             }
         }.getOrDefault(emptyList())
+        val maxAge = loadHistoryAutoClean(context).maxAgeMillis
+        if (maxAge != null && maxAge > 0L) {
+            val cutoff = System.currentTimeMillis() - maxAge
+            val filtered = entries.filter { it.timestamp >= cutoff }
+            if (filtered.size != entries.size) {
+                saveHistory(context, filtered)
+            }
+            return filtered
+        }
+        return entries
+    }
+
+    fun clearHistory(context: Context) {
+        prefs(context).edit().remove(KEY_HISTORY).commit()
     }
 
     fun saveHistory(context: Context, history: List<HistoryEntry>) {
@@ -149,7 +183,8 @@ object BrowserStore {
             array.put(JSONObject()
                 .put("title", item.title)
                 .put("domain", item.domain)
-                .put("timestamp", item.timestamp))
+                .put("timestamp", item.timestamp)
+                .put("url", item.url))
         }
         prefs(context)
             .edit()
@@ -206,6 +241,7 @@ object BrowserStore {
             .edit()
             .putString(KEY_PINNED, array.toString())
             .apply()
+        WidgetUpdater.updateAll(context)
     }
 
     fun loadThemeMode(context: Context): ThemeMode =
@@ -214,6 +250,7 @@ object BrowserStore {
 
     fun saveThemeMode(context: Context, mode: ThemeMode) {
         prefs(context).edit().putString(KEY_THEME, mode.name).apply()
+        WidgetUpdater.updateAll(context)
     }
 
     fun loadSearchEngine(context: Context): SearchEngine =
@@ -309,6 +346,58 @@ object BrowserStore {
         prefs(context).edit().putBoolean(KEY_FINGERPRINT, value).apply()
     }
 
+    enum class ScreenshotTrigger {
+        THREE_FINGER_DOWN,
+        THREE_FINGER_UP,
+        TWO_FINGER_DOUBLE_TAP,
+        TILE,
+    }
+
+    fun loadAutoCloseInactiveEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUTO_CLOSE_INACTIVE_ENABLED, false)
+
+    fun saveAutoCloseInactiveEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_CLOSE_INACTIVE_ENABLED, value).apply()
+    }
+
+    fun loadAutoCloseInactiveDays(context: Context): Int =
+        prefs(context).getInt(KEY_AUTO_CLOSE_INACTIVE_DAYS, 7).coerceIn(1, 365)
+
+    fun saveAutoCloseInactiveDays(context: Context, days: Int) {
+        prefs(context).edit().putInt(KEY_AUTO_CLOSE_INACTIVE_DAYS, days.coerceIn(1, 365)).apply()
+    }
+
+    fun loadScrollingScreenshotEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SCROLLING_SCREENSHOT_ENABLED, true)
+
+    fun saveScrollingScreenshotEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SCROLLING_SCREENSHOT_ENABLED, value).apply()
+    }
+
+    fun loadScreenshotTrigger(context: Context): ScreenshotTrigger {
+        val raw = prefs(context).getString(KEY_SCREENSHOT_TRIGGER, null)
+        return ScreenshotTrigger.entries.firstOrNull { it.name == raw }
+            ?: ScreenshotTrigger.THREE_FINGER_DOWN
+    }
+
+    fun saveScreenshotTrigger(context: Context, trigger: ScreenshotTrigger) {
+        prefs(context).edit().putString(KEY_SCREENSHOT_TRIGGER, trigger.name).apply()
+    }
+
+    fun loadPrivateTabsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PRIVATE_TABS_ENABLED, true)
+
+    fun savePrivateTabsEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PRIVATE_TABS_ENABLED, value).apply()
+    }
+
+    fun loadPrivateTabLockImmediate(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PRIVATE_TAB_LOCK_IMMEDIATE, true)
+
+    fun savePrivateTabLockImmediate(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PRIVATE_TAB_LOCK_IMMEDIATE, value).apply()
+    }
+
     fun loadHapticFeedback(context: Context): Boolean =
         prefs(context).getBoolean(KEY_HAPTIC_FEEDBACK, true)
 
@@ -349,6 +438,44 @@ object BrowserStore {
 
     fun saveWaybackEnabled(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_WAYBACK_FALLBACK, value).apply()
+    }
+
+    fun loadTranslateEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TRANSLATE_ENABLED, true)
+
+    fun saveTranslateEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TRANSLATE_ENABLED, value).apply()
+    }
+
+    fun getSiteNotificationPermission(context: Context, origin: String): String {
+        val raw = prefs(context).getString(KEY_SITE_NOTIFICATION_PERMS, null) ?: return "default"
+        val perm = runCatching { JSONObject(raw).optString(origin, "default") }.getOrDefault("default")
+        return if (perm == "granted" || perm == "denied") perm else "default"
+    }
+
+    fun setSiteNotificationPermission(context: Context, origin: String, permission: String) {
+        val raw = prefs(context).getString(KEY_SITE_NOTIFICATION_PERMS, null)
+        val obj = runCatching { if (raw != null) JSONObject(raw) else JSONObject() }.getOrElse { JSONObject() }
+        obj.put(origin, permission)
+        prefs(context).edit().putString(KEY_SITE_NOTIFICATION_PERMS, obj.toString()).apply()
+    }
+
+    fun clearSiteNotificationPermissions(context: Context) {
+        prefs(context).edit().remove(KEY_SITE_NOTIFICATION_PERMS).apply()
+    }
+
+    fun loadHomeWallpaperEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HOME_WALLPAPER_ENABLED, true)
+
+    fun saveHomeWallpaperEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HOME_WALLPAPER_ENABLED, value).apply()
+    }
+
+    fun loadHomeWallpaperSource(context: Context): String =
+        prefs(context).getString(KEY_HOME_WALLPAPER_SOURCE, "").orEmpty()
+
+    fun saveHomeWallpaperSource(context: Context, value: String) {
+        prefs(context).edit().putString(KEY_HOME_WALLPAPER_SOURCE, value).apply()
     }
 
     fun loadDuplicateTabWarningEnabled(context: Context): Boolean =
@@ -655,6 +782,7 @@ object BrowserStore {
                     val title = entry.optString("title", if (url.isEmpty()) "New tab" else domain)
                     val id = entry.optString("id", "").ifEmpty { UUID.randomUUID().toString() }
                     val desktopMode = entry.optBoolean("desktopMode", false)
+                    val lastActiveAt = entry.optLong("lastActiveAt", System.currentTimeMillis())
                     add(BrowserTab(
                         title = title.ifEmpty { if (url.isEmpty()) "New tab" else domain },
                         domain = domain,
@@ -662,6 +790,7 @@ object BrowserStore {
                         private = false,
                         desktopMode = desktopMode,
                         id = id,
+                        lastActiveAt = lastActiveAt,
                     ))
                 }
             }
@@ -677,7 +806,8 @@ object BrowserStore {
                 .put("domain", tab.domain)
                 .put("url", tab.url)
                 .put("desktopMode", tab.desktopMode)
-                .put("id", tab.id))
+                .put("id", tab.id)
+                .put("lastActiveAt", tab.lastActiveAt))
         }
         prefs(context)
             .edit()
@@ -1011,6 +1141,27 @@ object BrowserStore {
         prefs(context).edit().putString(KEY_BAR_SCROLL_BEHAVIOR, behavior.name).apply()
     }
 
+    fun loadFloatingToolbars(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_FLOATING_TOOLBARS, true)
+
+    fun saveFloatingToolbars(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FLOATING_TOOLBARS, enabled).apply()
+    }
+
+    enum class ToolbarLayout {
+        TOP_AND_BOTTOM,
+        UNIFIED_BOTTOM,
+    }
+
+    fun loadToolbarLayout(context: Context): ToolbarLayout {
+        val raw = prefs(context).getString(KEY_TOOLBAR_LAYOUT, null)
+        return ToolbarLayout.entries.firstOrNull { it.name == raw } ?: ToolbarLayout.TOP_AND_BOTTOM
+    }
+
+    fun saveToolbarLayout(context: Context, layout: ToolbarLayout) {
+        prefs(context).edit().putString(KEY_TOOLBAR_LAYOUT, layout.name).apply()
+    }
+
     data class SearchSuggestionSettings(
         val showSearchSuggestions: Boolean = true,
         val searchSuggestionsBeforeHistory: Boolean = true,
@@ -1060,5 +1211,64 @@ object BrowserStore {
 
     fun savePdfNightMode(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_PDF_NIGHT_MODE, enabled).apply()
+    }
+
+    enum class HistoryAutoClean(val maxAgeMillis: Long?) {
+        NEVER(null),
+        ONE_HOUR(60 * 60_000L),
+        ONE_DAY(24 * 60 * 60_000L),
+        SEVEN_DAYS(7 * 24 * 60 * 60_000L),
+        THIRTY_DAYS(30L * 24 * 60 * 60_000L),
+        ON_CLOSE(0L),
+    }
+
+    fun loadHistoryAutoClean(context: Context): HistoryAutoClean {
+        val raw = prefs(context).getString(KEY_HISTORY_AUTO_CLEAN, null)
+        return HistoryAutoClean.entries.firstOrNull { it.name == raw } ?: HistoryAutoClean.NEVER
+    }
+
+    fun saveHistoryAutoClean(context: Context, mode: HistoryAutoClean) {
+        prefs(context).edit().putString(KEY_HISTORY_AUTO_CLEAN, mode.name).apply()
+    }
+
+    private val _protectedDomains = MutableStateFlow<Set<String>>(emptySet())
+    val protectedDomains: StateFlow<Set<String>> = _protectedDomains.asStateFlow()
+
+    fun initProtectedDomains(context: Context) {
+        val list = ProtectedDomainDatabase.getInstance(context).getAll().map { it.domain }.toSet()
+        _protectedDomains.value = list
+    }
+
+    fun isDomainProtected(domain: String): Boolean {
+        val clean = domain.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .substringBefore('/')
+            .substringBefore(':')
+            .lowercase()
+        if (clean.isEmpty()) return false
+        return _protectedDomains.value.any { prot ->
+            clean == prot || clean.endsWith(".$prot")
+        }
+    }
+
+    fun setDomainProtected(context: Context, domain: String, protected: Boolean, title: String = "") {
+        val clean = domain.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .substringBefore('/')
+            .substringBefore(':')
+            .lowercase()
+        if (clean.isEmpty()) return
+        val db = ProtectedDomainDatabase.getInstance(context)
+        if (protected) {
+            db.addDomain(clean, title)
+            _protectedDomains.value = _protectedDomains.value + clean
+        } else {
+            db.removeDomain(clean)
+            _protectedDomains.value = _protectedDomains.value - clean
+        }
     }
 }

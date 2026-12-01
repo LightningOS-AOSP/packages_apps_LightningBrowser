@@ -17,12 +17,10 @@
 package com.lightning.browser.ui.browser
 
 import android.net.Uri
-import android.webkit.CookieManager
-import android.webkit.WebResourceResponse
-import java.io.ByteArrayInputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.nio.charset.Charset
+import android.webkit.WebView
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 
 object YoutubeAdBlock {
 
@@ -40,7 +38,10 @@ object YoutubeAdBlock {
         "googleadservices.com",
     )
 
-    private val HEAD_TAG = Regex("<head[^>]*>", RegexOption.IGNORE_CASE)
+    private val YOUTUBE_ORIGINS = setOf(
+        "https://youtube.com",
+        "https://*.youtube.com",
+    )
 
     fun isYoutubeHost(host: String): Boolean =
         host == "youtube.com" || host.endsWith(".youtube.com")
@@ -53,49 +54,25 @@ object YoutubeAdBlock {
         return AD_PATH_PREFIXES.any { path.startsWith(it) }
     }
 
-    fun page(
-        url: String,
-        userAgent: String?,
-        headers: Map<String, String>,
-        dnsEndpoint: String?,
-    ): WebResourceResponse? {
-        val agent = userAgent ?: return null
-        val response = (if (dnsEndpoint != null) {
-            PinnedHttp.get(url, dnsEndpoint, agent, headers)
-        } else {
-            PlainHttp.get(url, agent, headers)
-        }) ?: return null
-        if (response.statusCode !in 200..299) return null
-        val contentType = response.headers["content-type"] ?: return null
-        if (!contentType.contains("text/html", ignoreCase = true)) return null
-        val charsetName = contentType.split(";")
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("charset=", ignoreCase = true) }
-            ?.substringAfter("=")
-            ?.trim('"')
-            ?: "UTF-8"
-        val charset = runCatching { Charset.forName(charsetName) }.getOrDefault(Charsets.UTF_8)
-        val patched = inject(String(response.body, charset)).toByteArray(charset)
-        val outHeaders = response.headers.filterKeys { key ->
-            !key.startsWith("content-security-policy")
+    fun syncScript(
+        webView: WebView,
+        enabled: Boolean,
+        current: ScriptHandler?,
+    ): ScriptHandler? {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            return null
         }
-        return WebResourceResponse(
-            "text/html",
-            charset.name(),
-            response.statusCode,
-            "OK",
-            outHeaders,
-            ByteArrayInputStream(patched),
-        )
+        return if (enabled) {
+            current ?: runCatching {
+                WebViewCompat.addDocumentStartJavaScript(webView, SCRIPT, YOUTUBE_ORIGINS)
+            }.getOrNull()
+        } else {
+            runCatching { current?.remove() }
+            null
+        }
     }
 
-    private fun inject(html: String): String {
-        val tag = "<script>$SCRIPT</script>"
-        val head = HEAD_TAG.find(html) ?: return tag + html
-        return html.substring(0, head.range.last + 1) + tag + html.substring(head.range.last + 1)
-    }
-
-    private const val SCRIPT = """(function(){
+    const val SCRIPT = """(function(){
 if(window.__lightningAds)return;
 window.__lightningAds=true;
 var KEYS=['adPlacements','playerAds','adSlots'];
@@ -134,44 +111,4 @@ var skip=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,
 if(skip)skip.click();
 },250);
 })();"""
-}
-
-object PlainHttp {
-
-    private val DROPPED_HEADERS = setOf(
-        "transfer-encoding",
-        "content-length",
-        "content-encoding",
-        "connection",
-        "set-cookie",
-    )
-
-    fun get(url: String, userAgent: String, headers: Map<String, String>): PinnedHttp.Response? {
-        val connection = runCatching { URL(url).openConnection() as HttpURLConnection }.getOrNull()
-            ?: return null
-        return try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 15_000
-            connection.setRequestProperty("User-Agent", userAgent)
-            headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
-            val code = connection.responseCode
-            if (code in 300..399) return null
-            val cookieManager = CookieManager.getInstance()
-            connection.headerFields["Set-Cookie"]?.forEach { cookie -> cookieManager.setCookie(url, cookie) }
-            val stream = if (code >= 400) connection.errorStream else connection.inputStream
-            val body = stream?.use { it.readBytes() } ?: ByteArray(0)
-            val out = LinkedHashMap<String, String>()
-            connection.headerFields.forEach { (key, values) ->
-                if (key != null && values.isNotEmpty() && key.lowercase() !in DROPPED_HEADERS) {
-                    out[key.lowercase()] = values.first()
-                }
-            }
-            PinnedHttp.Response(code, out, body)
-        } catch (_: Exception) {
-            null
-        } finally {
-            connection.disconnect()
-        }
-    }
 }

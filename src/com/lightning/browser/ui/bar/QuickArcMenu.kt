@@ -107,6 +107,7 @@ fun QuickArcMenu(
     style: QuickArcStyle,
     arcSize: QuickArcSize,
     items: List<QuickArcAction>,
+    unified: Boolean = false,
     onDismiss: () -> Unit,
     onSelectAction: (QuickArcAction) -> Unit,
 ) {
@@ -139,7 +140,7 @@ fun QuickArcMenu(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp)
-                .padding(bottom = 86.dp),
+                .padding(bottom = if (unified) 114.dp else 86.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
             QuickArcContent(

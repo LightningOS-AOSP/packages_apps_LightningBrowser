@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestorePage
+import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -37,6 +40,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,13 +78,41 @@ fun AppMenuSheet(
     copyUrlVisible: Boolean = false,
     savedPagesVisible: Boolean = false,
     recentlyClosedVisible: Boolean = false,
+    privateTabsVisible: Boolean = false,
+    onOpenPrivateTabs: () -> Unit = {},
+    scrollingScreenshotVisible: Boolean = false,
+    onScrollingScreenshot: () -> Unit = {},
 ) {
-    if (visible) {
-        val sheetState = rememberModalBottomSheetState()
+    var renderSheet by remember { mutableStateOf(visible) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(visible) {
+        if (visible) {
+            renderSheet = true
+        } else if (renderSheet) {
+            runCatching { sheetState.hide() }
+            renderSheet = false
+        }
+    }
+
+    fun dismissSmoothly(afterHide: () -> Unit = {}) {
+        scope.launch {
+            runCatching { sheetState.hide() }
+            renderSheet = false
+            onHide()
+            afterHide()
+        }
+    }
+
+    if (renderSheet) {
         ModalBottomSheet(
-            onDismissRequest = onHide,
+            onDismissRequest = {
+                renderSheet = false
+                onHide()
+            },
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp),
+            shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
             containerColor = LightningTheme.colors.surfaceContainerLow,
         ) {
             val actions = buildList {
@@ -125,6 +163,14 @@ fun AppMenuSheet(
                             onHide()
                         },
                     )
+                    if (scrollingScreenshotVisible) {
+                        add(
+                            MenuAction(Icons.Filled.Screenshot, stringResource(R.string.menu_scrolling_screenshot)) {
+                                onHide()
+                                onScrollingScreenshot()
+                            },
+                        )
+                    }
                 }
                 if (!incognito) {
                     add(
@@ -135,6 +181,14 @@ fun AppMenuSheet(
                     )
                 }
                 if (savedPagesVisible) {
+                    if (privateTabsVisible) {
+                        add(
+                            MenuAction(Icons.Filled.VisibilityOff, stringResource(R.string.private_tabs_title)) {
+                                onHide()
+                                onOpenPrivateTabs()
+                            },
+                        )
+                    }
                     add(
                         MenuAction(Icons.Filled.OfflinePin, stringResource(R.string.saved_pages_title)) {
                             onOpen(LightningScreen.SAVED_PAGES)
@@ -172,6 +226,7 @@ fun AppMenuSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

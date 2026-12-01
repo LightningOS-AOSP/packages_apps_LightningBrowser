@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -28,8 +29,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -48,6 +56,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,6 +68,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FileDownload
@@ -71,7 +81,10 @@ import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tab
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Search
+import com.lightning.browser.BackgroundDownloadService
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -87,6 +100,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -100,14 +114,19 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -115,6 +134,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -123,6 +144,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import com.lightning.browser.R
+import com.lightning.browser.translate.ModelRepository
+import com.lightning.browser.translate.TabTranslationState
+import com.lightning.browser.translate.TranslationManager
 import com.lightning.browser.ui.BrowserStore
 import com.lightning.browser.ui.components.GroupedColumn
 import com.lightning.browser.ui.components.MorphLoader
@@ -313,11 +337,23 @@ fun BrowserScreen(
     editStartedFromHome: Boolean = false,
     onClearEditFromHome: () -> Unit = {},
     onCancelFromHome: () -> Unit = {},
+    pendingNewTab: Boolean = false,
+    onClearPendingNewTab: () -> Unit = {},
+    onCancelPendingNewTab: () -> Unit = {},
     findSignal: Int = 0,
     onFindConsumed: () -> Unit = {},
     chromeVisible: Boolean = true,
     onChromeVisibleChange: (Boolean) -> Unit = {},
     barScrollBehavior: BrowserStore.BarScrollBehavior = BrowserStore.BarScrollBehavior.HIDE_BOTH,
+    floatingToolbarsEnabled: Boolean = true,
+    toolbarLayout: BrowserStore.ToolbarLayout = BrowserStore.ToolbarLayout.TOP_AND_BOTTOM,
+    bottomBannerOffset: androidx.compose.ui.unit.Dp = 14.dp,
+    onProgressUpdate: (Int) -> Unit = {},
+    onReadingMinutesUpdate: (Int?) -> Unit = {},
+    onEditingChange: (Boolean) -> Unit = {},
+    onFaviconUpdate: (Bitmap?) -> Unit = {},
+    onWebViewTouch: () -> Unit = {},
+    onWebViewSwipe: () -> Unit = {},
     recentSearches: List<String> = emptyList(),
     recentPages: List<RecentPage> = emptyList(),
     history: List<HistoryEntry> = emptyList(),
@@ -327,7 +363,7 @@ fun BrowserScreen(
     suggestionSettings: BrowserStore.SearchSuggestionSettings = BrowserStore.SearchSuggestionSettings(),
     onSwitchTab: (Int) -> Unit = {},
     onUpdateTab: (Int, BrowserTab) -> Unit,
-    onRecordVisit: (String, String) -> Unit = { _, _ -> },
+    onRecordVisit: (String, String, String) -> Unit = { _, _, _ -> },
     onSearchSubmitted: (String) -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenInNewTab: (String) -> Unit = {},
@@ -344,6 +380,12 @@ fun BrowserScreen(
     readingTimeEnabled: Boolean = false,
     clipboardPromptEnabled: Boolean = true,
     waybackEnabled: Boolean = true,
+    inPictureInPicture: Boolean = false,
+    onVideoStateChanged: (playing: Boolean, width: Int, height: Int) -> Unit = { _, _, _ -> },
+    scrollingScreenshotEnabled: Boolean = true,
+    screenshotTrigger: BrowserStore.ScreenshotTrigger = BrowserStore.ScreenshotTrigger.THREE_FINGER_DOWN,
+    onTriggerScrollingScreenshot: () -> Unit = {},
+    onOpenMedia: (url: String, title: String) -> Unit = { _, _ -> },
     onDownloadSaved: (fileName: String, relativePath: String) -> Unit = { _, _ -> },
     onShowMessage: (String) -> Unit = {},
     onOpenPdf: (url: String, userAgent: String?, title: String) -> Unit = { _, _, _ -> },
@@ -361,6 +403,9 @@ fun BrowserScreen(
     var findTotalMatches by remember(activeIndex) { mutableIntStateOf(0) }
     val progress = remember { mutableStateMapOf<Int, Int>() }
     val readingTimes = remember { mutableStateMapOf<String, ReadingTime?>() }
+    val favicons = remember { mutableStateMapOf<Int, Bitmap?>() }
+    val rendererGeneration = remember { mutableStateMapOf<String, Int>() }
+    val lastRendererCrashAt = remember { mutableMapOf<String, Long>() }
     val scrollAccumulator = remember { intArrayOf(0) }
     val lastToggle = remember { longArrayOf(0L) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -499,6 +544,11 @@ fun BrowserScreen(
         }
     }
 
+    var pendingSiteNotification by remember { mutableStateOf<Pair<String, WebView>?>(null) }
+    val siteNotifyPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+
     fun proceedDownload(
         url: String,
         userAgent: String?,
@@ -581,7 +631,7 @@ fun BrowserScreen(
             finding = false
             webViews[activeIndex]?.clearMatches()
             editing = true
-            query = ""
+            query = if (editStartedFromHome || pendingNewTab) "" else activeTab?.url.orEmpty().take(MAX_EDIT_URI_LENGTH)
             onFocusConsumed()
         }
     }
@@ -609,11 +659,26 @@ fun BrowserScreen(
 
     fun cancelEdit() {
         keyboard?.hide()
-        if (editStartedFromHome) {
+        if (pendingNewTab) {
+            onCancelPendingNewTab()
+        } else if (editStartedFromHome) {
             onCancelFromHome()
         } else {
             editing = false
         }
+    }
+
+    fun navigateFromEdit(url: String, domain: String = hostOf(url)) {
+        if (pendingNewTab) {
+            onClearPendingNewTab()
+            onOpenInNewTab(url)
+        } else if (tabs.isNotEmpty()) {
+            onUpdateTab(activeIndex, tabs[activeIndex].copy(url = url, domain = domain))
+            onCheckDuplicateTab(url)
+        }
+        onClearEditFromHome()
+        editing = false
+        keyboard?.hide()
     }
 
     BackHandler(enabled = finding) { closeFind() }
@@ -629,9 +694,20 @@ fun BrowserScreen(
         BrowserStore.BarScrollBehavior.BOTTOM_ALWAYS -> chromeVisible
     }
 
+    val isUnifiedBottom = toolbarLayout == BrowserStore.ToolbarLayout.UNIFIED_BOTTOM
+    val isFloatingTopBar = !isUnifiedBottom && floatingToolbarsEnabled && !isEditing && !finding && !inPictureInPicture
+    val activeProgress = progress[activeIndex] ?: 100
+    val activeReadingMinutes = if (readingTimeEnabled) activeTab?.id?.let { readingTimes[it]?.minutes } else null
+    val activeFavicon = favicons[activeIndex]
+    LaunchedEffect(activeProgress) { onProgressUpdate(activeProgress) }
+    LaunchedEffect(activeReadingMinutes) { onReadingMinutesUpdate(activeReadingMinutes) }
+    LaunchedEffect(isEditing) { onEditingChange(isEditing) }
+    LaunchedEffect(activeFavicon) { onFaviconUpdate(activeFavicon) }
+
     Column(modifier.fillMaxSize()) {
+        if (!isFloatingTopBar) {
         AnimatedVisibility(
-            visible = topBarVisible || isEditing || finding,
+            visible = finding || isEditing || (!isUnifiedBottom && topBarVisible),
             enter = expandVertically(tween(200)) + fadeIn(tween(200)),
             exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
         ) {
@@ -661,33 +737,31 @@ fun BrowserScreen(
                 onNext = { webViews[activeIndex]?.findNext(true) },
                 onClose = { closeFind() },
             )
-        } else {
+        } else if (!inPictureInPicture) {
         UrlRow(
             address = displayAddress(activeTab?.url.orEmpty(), activeTab?.domain.orEmpty()),
             query = query,
             editing = isEditing && browserVisible,
             browserVisible = browserVisible,
+            floating = false,
             onQueryChange = { query = it },
             onEditStart = {
                 if (!browserVisible) return@UrlRow
                 onClearEditFromHome()
+                onClearPendingNewTab()
                 editing = true
-                query = activeTab?.url.orEmpty()
+                query = activeTab?.url.orEmpty().take(MAX_EDIT_URI_LENGTH)
             },
             onCancel = { cancelEdit() },
             onSubmit = {
                 val text = query.trim()
-                if (text.isNotEmpty() && tabs.isNotEmpty()) {
+                if (text.isNotEmpty() && (pendingNewTab || tabs.isNotEmpty())) {
                     val url = toUrl(text, searchEngine, customSearchEngines, activeCustomEngine)
-                    onUpdateTab(activeIndex, tabs[activeIndex].copy(url = url, domain = hostOf(url)))
                     val activeSearchUrl = activeCustomEngine?.searchUrl(text) ?: searchEngine.searchUrl(text)
                     if (url == activeSearchUrl || customSearchEngines.any { it.searchUrl(text) == url }) {
                         onSearchSubmitted(text)
                     }
-                    onCheckDuplicateTab(url)
-                    onClearEditFromHome()
-                    editing = false
-                    keyboard?.hide()
+                    navigateFromEdit(url)
                 }
             },
             onRefresh = { webViews[activeIndex]?.reload() },
@@ -695,8 +769,8 @@ fun BrowserScreen(
         )
         }
         }
-        val activeProgress = progress[activeIndex] ?: 100
-        if (activeProgress < 100) {
+        }
+        if (!isFloatingTopBar && !isUnifiedBottom && activeProgress < 100) {
             LinearProgressIndicator(
                 progress = { activeProgress / 100f },
                 color = LightningTheme.colors.primary,
@@ -752,7 +826,7 @@ fun BrowserScreen(
                 val shouldMount = tab.url.isNotEmpty() && (!isEditing || webViews[idx] != null) &&
                     (isVisibleLayer || webViews[idx] != null)
                 if (shouldMount) {
-                    key(tab.id) {
+                    key(tab.id, rendererGeneration[tab.id] ?: 0) {
                         val layerZ = when {
                             isActive -> 1f
                             isOutgoing -> 0.5f
@@ -779,10 +853,11 @@ fun BrowserScreen(
                             },
                             onScrolled = { scrollY, delta ->
                                 if (!isActive) return@BrowserPage
+                                if ((webViews[idx]?.tag as? WebConfig)?.isCapturingScreenshot == true) return@BrowserPage
                                 if (barScrollBehavior == BrowserStore.BarScrollBehavior.ALWAYS_VISIBLE) return@BrowserPage
                                 val now = System.currentTimeMillis()
                                 if (now - lastToggle[0] > CHROME_SETTLE_MS && delta != 0) {
-                                    if (scrollY <= 0) {
+                                    if (scrollY <= 0 && delta < 0) {
                                         scrollAccumulator[0] = 0
                                         if (!chromeVisible) {
                                             lastToggle[0] = now
@@ -793,8 +868,14 @@ fun BrowserScreen(
                                         scrollAccumulator[0] += delta
                                         if (scrollAccumulator[0] > CHROME_SCROLL_THRESHOLD && chromeVisible) {
                                             scrollAccumulator[0] = 0
-                                            lastToggle[0] = now
-                                            onChromeVisibleChange(false)
+                                            val nowUptime = android.os.SystemClock.uptimeMillis()
+                                            val cfg = webViews[idx]?.tag as? WebConfig
+                                            val userRecentlyTouched = cfg != null && (nowUptime - cfg.lastUserTouchAt) < 1500L
+                                            val scrollHideSuppressed = cfg != null && nowUptime < cfg.suppressScrollHideUntil
+                                            if (userRecentlyTouched && !scrollHideSuppressed) {
+                                                lastToggle[0] = now
+                                                onChromeVisibleChange(false)
+                                            }
                                         } else if (scrollAccumulator[0] < -CHROME_SCROLL_THRESHOLD && !chromeVisible) {
                                             scrollAccumulator[0] = 0
                                             lastToggle[0] = now
@@ -823,13 +904,16 @@ fun BrowserScreen(
                                 }
                             },
                             onPageMeta = { title, domain, url ->
-                                loadedUrls[idx] = url
+                                val safeTitle = title.toWellFormed()
+                                val safeDomain = domain.toWellFormed()
+                                val safeUrl = url.toWellFormed()
+                                loadedUrls[idx] = safeUrl
                                 val current = tabs.getOrNull(idx) ?: tab
-                                val isLocal = url.startsWith("content://") || url.startsWith("file://")
-                                val resolvedDomain = if (isLocal) current.domain else domain
-                                val resolvedTitle = if (isLocal && title.isBlank()) current.title else title
-                                onUpdateTab(idx, current.copy(title = resolvedTitle, domain = resolvedDomain, url = url))
-                                if (!current.private && !isLocal) onRecordVisit(title, domain)
+                                val isLocal = safeUrl.startsWith("content://") || safeUrl.startsWith("file://")
+                                val resolvedDomain = if (isLocal) current.domain else safeDomain
+                                val resolvedTitle = if (isLocal && safeTitle.isBlank()) current.title else safeTitle
+                                onUpdateTab(idx, current.copy(title = resolvedTitle, domain = resolvedDomain, url = safeUrl))
+                                if (!current.private && !isLocal) onRecordVisit(safeTitle, safeDomain, safeUrl)
                             },
                             onDownload = ::startDownload,
                             onDownloadStart = ::showDownloadStarted,
@@ -838,10 +922,55 @@ fun BrowserScreen(
                                 downloadPopup = null
                                 duplicateDownload = DuplicateDownloadPrompt.BlobTemp(existing, suggested, mime, temp)
                             },
+                            onBlobDataConfirm = { base64Data, fileName, mimeType ->
+                                downloadConfirmPrompt = PendingDownload(
+                                    url = base64Data,
+                                    userAgent = null,
+                                    contentDisposition = null,
+                                    mimeType = mimeType,
+                                    isBlobData = true,
+                                    blobFileName = fileName,
+                                )
+                            },
                             onBlocked = onBlocked,
                             onDnsResolved = onDnsResolved,
                             onPrintRequest = onPrintRequest,
+                            onRequestSiteNotification = { origin, wv ->
+                                val saved = BrowserStore.getSiteNotificationPermission(context, origin)
+                                if (saved != "default") {
+                                    wv.evaluateJavascript(
+                                        "window.__lightningResolveNotifyPerm && window.__lightningResolveNotifyPerm(${JSONObject.quote(saved)});",
+                                        null,
+                                    )
+                                } else {
+                                    pendingSiteNotification = origin to wv
+                                }
+                            },
                             onMailtoPrompt = { uri -> mailtoPromptUri = uri },
+                            onVideoStateChanged = onVideoStateChanged,
+                            scrollingScreenshotEnabled = scrollingScreenshotEnabled,
+                            screenshotTrigger = screenshotTrigger,
+                            onTriggerScrollingScreenshot = onTriggerScrollingScreenshot,
+                            onOpenMedia = onOpenMedia,
+                            onWebViewTouch = { if (isActive) onWebViewTouch() },
+                            onWebViewSwipe = { if (isActive) onWebViewSwipe() },
+                            onFavicon = { bmp ->
+                                favicons[idx] = bmp?.let { capFaviconBitmap(it) }
+                            },
+                            onRendererGone = {
+                                val now = android.os.SystemClock.uptimeMillis()
+                                val prevCrash = lastRendererCrashAt[tab.id] ?: 0L
+                                lastRendererCrashAt[tab.id] = now
+                                if (now - prevCrash < 10_000L) {
+                                    loadedUrls[idx] = tab.url
+                                } else {
+                                    loadedUrls.remove(idx)
+                                    if (isActive) onShowMessage(context.getString(R.string.webview_crashed_reloading))
+                                }
+                                webViews.remove(idx)
+                                rendererGeneration[tab.id] = (rendererGeneration[tab.id] ?: 0) + 1
+                            },
+                            inPictureInPicture = inPictureInPicture,
                             onHttpError = { failedUrl, statusCode ->
                                 if (waybackEnabled && isActive && statusCode in listOf(404, 410, 502, 504)) {
                                     WaybackResolver.checkAvailability(failedUrl) { result ->
@@ -865,7 +994,56 @@ fun BrowserScreen(
                     }
                 }
             }
-            if (isEditing && browserVisible) {
+            if (isFloatingTopBar) {
+                if (activeProgress < 100) {
+                    LinearProgressIndicator(
+                        progress = { activeProgress / 100f },
+                        color = LightningTheme.colors.primary,
+                        trackColor = Color.Transparent,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(3f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(3.dp),
+                    )
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = topBarVisible,
+                    enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { -it },
+                    exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .zIndex(3f),
+                ) {
+                    UrlRow(
+                        address = displayAddress(activeTab?.url.orEmpty(), activeTab?.domain.orEmpty()),
+                        query = query,
+                        editing = false,
+                        browserVisible = browserVisible,
+                        floating = true,
+                        onSwipeUp = { onChromeVisibleChange(false) },
+                        onQueryChange = { query = it },
+                        onEditStart = {
+                            if (!browserVisible) return@UrlRow
+                            onClearEditFromHome()
+                            onClearPendingNewTab()
+                            editing = true
+                            query = activeTab?.url.orEmpty()
+                        },
+                        onCancel = { cancelEdit() },
+                        onSubmit = {},
+                        onRefresh = { webViews[activeIndex]?.reload() },
+                        readingMinutes = if (readingTimeEnabled) activeTab?.id?.let { readingTimes[it]?.minutes } else null,
+                    )
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isEditing && browserVisible,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { -it / 16 },
+                exit = fadeOut(tween(140)),
+                modifier = Modifier.zIndex(2f),
+            ) {
                 Suggestions(
                     query = query.trim(),
                     clipboardUrl = clipboardUrl,
@@ -885,6 +1063,7 @@ fun BrowserScreen(
                     onOpenClipboardUrl = { url ->
                         onDismissClipSig(ClipboardUrlHelper.clipSignature(context))
                         onClearEditFromHome()
+                        onClearPendingNewTab()
                         editing = false
                         keyboard?.hide()
                         onOpenInNewTab(url)
@@ -897,43 +1076,29 @@ fun BrowserScreen(
                         clipboardUrl = null
                     },
                     onSearch = { term ->
-                        if (tabs.isNotEmpty()) {
-                            val url = activeCustomEngine?.searchUrl(term) ?: searchEngine.searchUrl(term)
-                            onUpdateTab(activeIndex, tabs[activeIndex].copy(url = url, domain = hostOf(url)))
+                        val url = activeCustomEngine?.searchUrl(term) ?: searchEngine.searchUrl(term)
+                        if (pendingNewTab || tabs.isNotEmpty()) {
                             onSearchSubmitted(term)
-                            onCheckDuplicateTab(url)
                         }
-                        onClearEditFromHome()
-                        editing = false
-                        keyboard?.hide()
+                        navigateFromEdit(url)
                     },
                     onSearchWithUrl = { term, url ->
-                        if (tabs.isNotEmpty()) {
-                            onUpdateTab(activeIndex, tabs[activeIndex].copy(url = url, domain = hostOf(url)))
+                        if (pendingNewTab || tabs.isNotEmpty()) {
                             onSearchSubmitted(term)
-                            onCheckDuplicateTab(url)
                         }
-                        onClearEditFromHome()
-                        editing = false
-                        keyboard?.hide()
+                        navigateFromEdit(url)
                     },
                     onOpenSuggestion = { domain ->
-                        if (tabs.isNotEmpty()) {
-                            val url = "https://$domain"
-                            onUpdateTab(activeIndex, tabs[activeIndex].copy(url = url, domain = domain))
-                            onCheckDuplicateTab(url)
-                        }
-                        onClearEditFromHome()
-                        editing = false
-                        keyboard?.hide()
+                        navigateFromEdit("https://$domain", domain)
                     },
                     onSwitchTab = { tabIndex ->
                         onSwitchTab(tabIndex)
                         onClearEditFromHome()
+                        onClearPendingNewTab()
                         editing = false
                         keyboard?.hide()
                     },
-                    modifier = Modifier.zIndex(2f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             if (activeProgress < 100 && !isEditing) {
@@ -946,7 +1111,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(3f)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomBannerOffset),
             ) {
                 duplicateTabWarning?.let { warning ->
                     DuplicateTabBanner(
@@ -963,7 +1128,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(3f)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomBannerOffset),
             ) {
                 ClipboardUrlFloatingBanner(
                     onOpen = onOpenClipboardBanner,
@@ -977,7 +1142,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(3f)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomBannerOffset),
             ) {
                 waybackSnapshot?.let { snapshot ->
                     WaybackPromptBanner(
@@ -1007,7 +1172,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(3f)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomBannerOffset),
             ) {
                 downloadPopup?.let { popup ->
                     DownloadStatusPopup(
@@ -1020,7 +1185,82 @@ fun BrowserScreen(
                     )
                 }
             }
+            val translateStates by TranslationManager.tabStates.collectAsState()
+            val activeTranslateState = activeTab?.id?.let { translateStates[it] } ?: TabTranslationState.Idle
+            var showTranslateLangDialog by remember { mutableStateOf(false) }
+            LaunchedEffect(activeTranslateState, activeTab?.id) {
+                when (activeTranslateState) {
+                    is TabTranslationState.Idle -> showTranslateLangDialog = false
+                    is TabTranslationState.ChooseLanguage -> showTranslateLangDialog = true
+                    else -> Unit
+                }
+            }
+            if (showTranslateLangDialog && activeTab != null) {
+                TranslateLanguageDialog(
+                    currentTarget = (activeTranslateState as? TabTranslationState.Translated)?.to
+                        ?: TranslationManager.defaultTargetLanguage(),
+                    onSelect = { code ->
+                        showTranslateLangDialog = false
+                        val src = (activeTranslateState as? TabTranslationState.Translated)?.from
+                            ?: (activeTranslateState as? TabTranslationState.ChooseLanguage)?.from
+                        TranslationManager.translateTab(
+                            context = context,
+                            tabId = activeTab.id,
+                            targetLang = code,
+                            sourceLangOverride = src,
+                        )
+                    },
+                    onDismiss = {
+                        showTranslateLangDialog = false
+                        if (activeTranslateState is TabTranslationState.ChooseLanguage) {
+                            TranslationManager.stopTab(activeTab.id)
+                        }
+                    },
+                )
+            }
         }
+    }
+
+    pendingSiteNotification?.let { (origin, wv) ->
+        val host = remember(origin) {
+            runCatching { Uri.parse(origin).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: origin
+        }
+        AlertDialog(
+            onDismissRequest = {
+                BrowserStore.setSiteNotificationPermission(context, origin, "denied")
+                wv.evaluateJavascript("window.__lightningResolveNotifyPerm && window.__lightningResolveNotifyPerm('denied');", null)
+                pendingSiteNotification = null
+            },
+            title = { Text("Allow notifications?") },
+            text = { Text("$host wants to send you notifications.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        BrowserStore.setSiteNotificationPermission(context, origin, "granted")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            siteNotifyPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        wv.evaluateJavascript("window.__lightningResolveNotifyPerm && window.__lightningResolveNotifyPerm('granted');", null)
+                        pendingSiteNotification = null
+                    },
+                ) {
+                    Text("Allow", color = LightningTheme.colors.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        BrowserStore.setSiteNotificationPermission(context, origin, "denied")
+                        wv.evaluateJavascript("window.__lightningResolveNotifyPerm && window.__lightningResolveNotifyPerm('denied');", null)
+                        pendingSiteNotification = null
+                    },
+                ) {
+                    Text("Block", color = LightningTheme.colors.onSurfaceVariant)
+                }
+            },
+        )
     }
 
     duplicateDownload?.let { prompt ->
@@ -1081,7 +1321,8 @@ fun BrowserScreen(
     downloadConfirmPrompt?.let { pending ->
         val colors = LightningTheme.colors
         val initialName = remember(pending) {
-            BrowserDownloads.fileNameFrom(pending.contentDisposition, pending.url, pending.mimeType)
+            pending.blobFileName?.takeIf { it.isNotBlank() }
+                ?: BrowserDownloads.fileNameFrom(pending.contentDisposition, pending.url, pending.mimeType)
         }
         var draftName by remember(pending) { mutableStateOf(initialName) }
         var selectedRelativePath by remember(pending) {
@@ -1194,14 +1435,23 @@ fun BrowserScreen(
                     TextButton(onClick = {
                         val finalName = draftName.trim().ifEmpty { initialName }
                         downloadConfirmPrompt = null
-                        proceedDownload(
-                            pending.url,
-                            pending.userAgent,
-                            pending.contentDisposition,
-                            pending.mimeType,
-                            finalName,
-                            selectedRelativePath,
-                        )
+                        if (pending.isBlobData) {
+                            BrowserDownloads.saveDataOrBlob(
+                                context,
+                                pending.url,
+                                finalName,
+                                pending.mimeType.orEmpty(),
+                            )
+                        } else {
+                            proceedDownload(
+                                pending.url,
+                                pending.userAgent,
+                                pending.contentDisposition,
+                                pending.mimeType,
+                                finalName,
+                                selectedRelativePath,
+                            )
+                        }
                     }) {
                         Text(stringResource(R.string.dl_prompt_save), color = colors.primary)
                     }
@@ -1707,6 +1957,7 @@ class BlobDownloadBridge(
     private val onStart: (fileName: String) -> Unit,
     private val onComplete: (fileName: String) -> Unit,
     private val onDuplicate: (existingName: String, suggestedName: String, mimeType: String, tempFile: File) -> Unit,
+    private val onBlobDataConfirm: (base64Data: String, fileName: String, mimeType: String) -> Unit,
 ) {
     @JavascriptInterface
     fun receiveBlobChunk(
@@ -1731,7 +1982,7 @@ class BlobDownloadBridge(
 
     @JavascriptInterface
     fun receiveBlobData(base64Data: String, fileName: String, mimeType: String) {
-        BrowserDownloads.saveDataOrBlob(context, base64Data, fileName, mimeType)
+        onBlobDataConfirm(base64Data, fileName, mimeType)
     }
 }
 
@@ -1960,17 +2211,67 @@ private fun BrowserPage(
     onDownloadStart: (String) -> Unit,
     onDownloadComplete: (String) -> Unit,
     onDuplicateBlob: (String, String, String, File) -> Unit,
+    onBlobDataConfirm: (String, String, String) -> Unit,
     onBlocked: () -> Unit,
     onDnsResolved: () -> Unit,
     onHttpError: (String, Int) -> Unit,
     onPrintRequest: () -> Unit,
+    onRequestSiteNotification: (String, WebView) -> Unit = { _, _ -> },
     onMailtoPrompt: (Uri) -> Unit,
+    onVideoStateChanged: (Boolean, Int, Int) -> Unit,
+    scrollingScreenshotEnabled: Boolean,
+    screenshotTrigger: BrowserStore.ScreenshotTrigger,
+    onTriggerScrollingScreenshot: () -> Unit,
+    onOpenMedia: (String, String) -> Unit,
+    onWebViewTouch: () -> Unit = {},
+    onWebViewSwipe: () -> Unit = {},
+    onFavicon: (Bitmap?) -> Unit = {},
+    onRendererGone: () -> Unit = {},
+    inPictureInPicture: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
+    var normalSize by remember { mutableStateOf(IntSize.Zero) }
+    var pipBoxSize by remember { mutableStateOf(IntSize.Zero) }
+    var videoRect by remember { mutableStateOf<VideoViewportRect?>(null) }
+
+    LaunchedEffect(inPictureInPicture, isActive) {
+        if (inPictureInPicture && isActive) {
+            VideoPipHelper.captureVideoRect(webViews[index]) { rect ->
+                videoRect = rect
+            }
+        } else if (!inPictureInPicture) {
+            videoRect = null
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .then(if (inPictureInPicture) Modifier.background(Color.Black) else Modifier)
+            .onSizeChanged { size ->
+                if (inPictureInPicture) {
+                    pipBoxSize = size
+                } else if (size.width > 0 && size.height > 0) {
+                    normalSize = size
+                }
+            },
+    ) {
     AndroidView(
         factory = { context ->
-            (webViews[index] ?: WebView(context).apply {
+            val overrideConfig = android.content.res.Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    if (isDark) {
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES
+                    } else {
+                        android.content.res.Configuration.UI_MODE_NIGHT_NO
+                    }
+            }
+            val webContext = android.view.ContextThemeWrapper(context, 0).apply {
+                applyOverrideConfiguration(overrideConfig)
+            }
+            (webViews[index] ?: ScrollingGestureWebView(webContext).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1978,13 +2279,33 @@ private fun BrowserPage(
                 val config = WebConfig(tab, adBlocking, dnsEndpoint, bypassTrusted).apply {
                     this.isActive = isActive
                     this.readingTimeEnabled = readingTimeEnabled
+                    this.scrollingScreenshotEnabled = scrollingScreenshotEnabled
+                    this.screenshotTrigger = screenshotTrigger
+                    this.onScrollingScreenshot = onTriggerScrollingScreenshot
+                    this.onOpenMedia = onOpenMedia
+                    this.onWebViewTouch = onWebViewTouch
+                    this.onWebViewSwipe = onWebViewSwipe
+                    this.onFavicon = onFavicon
+                    this.onVideoStateChanged = onVideoStateChanged
                 }
                 tag = config
+                updateSystemGestureExclusion()
+                addJavascriptInterface(
+                    VideoBridge { playing, w, h ->
+                        post { (tag as? WebConfig)?.onVideoStateChanged?.invoke(playing, w, h) }
+                    },
+                    "LightningVideoBridge",
+                )
                 setOnTouchListener { _, _ -> !config.isActive }
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
                 settings.allowContentAccess = true
                 settings.allowFileAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
                 settings.setSupportZoom(true)
                 settings.builtInZoomControls = true
                 settings.displayZoomControls = false
@@ -1992,11 +2313,11 @@ private fun BrowserPage(
                 settings.loadWithOverviewMode = true
                 @Suppress("DEPRECATION")
                 settings.setSaveFormData(false)
+                CookieManager.getInstance().setAcceptCookie(true)
                 if (tab.private) {
                     settings.cacheMode = WebSettings.LOAD_NO_CACHE
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 } else {
-                    CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 }
                 setBackgroundColor(android.graphics.Color.WHITE)
@@ -2010,6 +2331,7 @@ private fun BrowserPage(
                 applyDesktopMode(this, config, tab.desktopMode)
                 val fullscreen = FullscreenVideo(context)
                 config.fullscreen = fullscreen
+                config.youtubeAdScript = YoutubeAdBlock.syncScript(this, adBlocking, null)
                 addJavascriptInterface(
                     BlobDownloadBridge(
                         context = context,
@@ -2017,6 +2339,11 @@ private fun BrowserPage(
                         onComplete = { name -> config.onDownloadComplete(name) },
                         onDuplicate = { existing, suggested, mime, temp ->
                             config.onDuplicateBlob(existing, suggested, mime, temp)
+                        },
+                        onBlobDataConfirm = { base64Data, fileName, mimeType ->
+                            post {
+                                config.onBlobDataConfirm(base64Data, fileName, mimeType)
+                            }
                         },
                     ),
                     "LightningBlobBridge",
@@ -2030,6 +2357,31 @@ private fun BrowserPage(
                         }
                     },
                     "LightningPrintBridge",
+                )
+                addJavascriptInterface(
+                    object {
+                        @JavascriptInterface
+                        @Keep
+                        fun requestPermission(origin: String?) {
+                            val o = origin?.takeIf { it.isNotBlank() } ?: return
+                            post { config.onRequestSiteNotification(o, this@apply) }
+                        }
+
+                        @JavascriptInterface
+                        @Keep
+                        fun show(origin: String?, title: String?, body: String?, tag: String?) {
+                            val o = origin?.takeIf { it.isNotBlank() } ?: return
+                            if (BrowserStore.getSiteNotificationPermission(context, o) != "granted") return
+                            BackgroundDownloadService.showSiteNotification(
+                                context = context,
+                                origin = o,
+                                title = title.orEmpty(),
+                                body = body.orEmpty(),
+                                tag = tag.orEmpty(),
+                            )
+                        }
+                    },
+                    "LightningNotifyBridge",
                 )
                 setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
                     config.onScrolled(scrollY, scrollY - oldScrollY)
@@ -2055,8 +2407,11 @@ private fun BrowserPage(
                 webChromeClient = object : WebChromeClient() {
                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                         config.onProgress(newProgress)
-                        if (newProgress >= 25 && view != null && !config.desktopMode) {
-                            view.evaluateJavascript(ENABLE_ZOOM_SCRIPT, null)
+                        if (newProgress >= 25 && view != null) {
+                            if (!config.desktopMode) {
+                                view.evaluateJavascript(ENABLE_ZOOM_SCRIPT, null)
+                            }
+                            injectNotificationPolyfill(context, view, view.url)
                         }
                     }
 
@@ -2073,6 +2428,11 @@ private fun BrowserPage(
                     override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
                         result?.confirm(defaultValue ?: "")
                         return true
+                    }
+
+                    override fun onReceivedIcon(view: WebView?, icon: Bitmap?) {
+                        super.onReceivedIcon(view, icon)
+                        config.onFavicon(icon)
                     }
 
                     override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -2120,17 +2480,6 @@ private fun BrowserPage(
                         ) {
                             config.onBlocked()
                             return WebResourceResponse("text/html", "UTF-8", ByteArrayInputStream(ByteArray(0)))
-                        }
-                        if (config.adBlocking && request.isForMainFrame && request.method == "GET" &&
-                            YoutubeAdBlock.isYoutubeHost(host)
-                        ) {
-                            val page = YoutubeAdBlock.page(
-                                url.toString(),
-                                config.userAgent ?: view?.settings?.userAgentString,
-                                buildEffectHeaders(request),
-                                config.dnsEndpoint,
-                            )
-                            if (page != null) return page
                         }
                         val endpoint = config.dnsEndpoint ?: return null
                         if (url.scheme != "https") return null
@@ -2187,8 +2536,11 @@ private fun BrowserPage(
                     }
 
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                        val target = request?.url ?: return false
-                        if (target.scheme.equals("mailto", ignoreCase = true)) {
+                        val rawTarget = request?.url ?: return false
+                        val sanitized = rawTarget.toString().trim { it.code <= 0x20 }.filterNot { it in "\t\n\r" }
+                        val target = Uri.parse(sanitized).normalizeScheme()
+                        val lowerScheme = target.scheme.orEmpty().lowercase()
+                        if (lowerScheme == "mailto") {
                             val pref = BrowserStore.loadContentPreferences(context)["mailto"]
                             if (pref?.action == BrowserStore.ContentAction.ALWAYS_ASK) {
                                 view?.post { config.onMailtoPrompt(target) }
@@ -2197,10 +2549,14 @@ private fun BrowserPage(
                             }
                             return true
                         }
-                        if (target.scheme.equals("intent", ignoreCase = true)) {
+                        if (request.isForMainFrame && isDirectMediaUrl(target)) {
+                            val label = target.lastPathSegment?.substringAfterLast('/').orEmpty().ifBlank { target.host.orEmpty() }
+                            view?.post { config.onOpenMedia(target.toString(), label) }
+                            return true
+                        }
+                        if (lowerScheme == "intent") {
                             return handleIntentUri(context, view, target.toString())
                         }
-                        val lowerScheme = target.scheme.orEmpty().lowercase()
                         if (lowerScheme in setOf("tel", "sms", "smsto", "geo", "market")) {
                             runCatching {
                                 val viewIntent = Intent(Intent.ACTION_VIEW, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -2253,6 +2609,9 @@ private fun BrowserPage(
 
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         super.onPageStarted(view, url, favicon)
+                        config.suppressScrollHideUntil = android.os.SystemClock.uptimeMillis() + 1200L
+                        config.onFavicon(favicon)
+                        TranslationManager.onPageStarted(config.tab.id, url)
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
                             val parsed = runCatching { Uri.parse(url) }.getOrNull()
                             val lastSeg = parsed?.lastPathSegment.orEmpty()
@@ -2279,6 +2638,7 @@ private fun BrowserPage(
                         } else {
                             view?.evaluateJavascript(ENABLE_ZOOM_SCRIPT, null)
                         }
+                        view?.evaluateJavascript(VideoPipHelper.JS_VIDEO_OBSERVER, null)
                         view?.evaluateJavascript(IMAGE_FIT_SCRIPT, null)
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
                             view?.evaluateJavascript("document && document.contentType ? document.contentType : ''") { raw ->
@@ -2300,6 +2660,7 @@ private fun BrowserPage(
                             "window.print = function() { if (window.LightningPrintBridge) window.LightningPrintBridge.print(); };",
                             null,
                         )
+                        if (view != null) injectNotificationPolyfill(context, view, url)
                         if (config.adBlocking) view?.evaluateJavascript(CosmeticFilter.SCRIPT, null)
                     }
 
@@ -2310,6 +2671,7 @@ private fun BrowserPage(
                         } else {
                             view?.evaluateJavascript(ENABLE_ZOOM_SCRIPT, null)
                         }
+                        view?.evaluateJavascript(VideoPipHelper.JS_VIDEO_OBSERVER, null)
                         view?.post { config.onNavChange(view.canGoBack(), view.canGoForward()) }
                         view?.invalidate()
                     }
@@ -2335,6 +2697,9 @@ private fun BrowserPage(
                             lastReadingTimeUrl = url
                             config.onReadingTime(null)
                             scheduleReadingTime(view, url)
+                            if (url.startsWith("http://", true) || url.startsWith("https://", true)) {
+                                TranslationManager.detectPageLanguage(context, config.tab.id, url)
+                            }
                         }
                     }
 
@@ -2350,6 +2715,7 @@ private fun BrowserPage(
                         } else {
                             view?.evaluateJavascript(ENABLE_ZOOM_SCRIPT, null)
                         }
+                        view?.evaluateJavascript(VideoPipHelper.JS_VIDEO_OBSERVER, null)
                         view?.evaluateJavascript(IMAGE_FIT_SCRIPT, null)
                         if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
                             view?.evaluateJavascript("document && document.contentType ? document.contentType : ''") { raw ->
@@ -2371,6 +2737,7 @@ private fun BrowserPage(
                             "window.print = function() { if (window.LightningPrintBridge) window.LightningPrintBridge.print(); };",
                             null,
                         )
+                        if (view != null) injectNotificationPolyfill(context, view, url)
                         if (config.adBlocking) view?.evaluateJavascript(CosmeticFilter.SCRIPT, null)
                         val current = config.tab
                         val host = runCatching { Uri.parse(url).host }.getOrNull()?.takeIf { it.isNotEmpty() } ?: current.domain
@@ -2380,22 +2747,53 @@ private fun BrowserPage(
                             url ?: current.url,
                         )
                         config.onNavChange(view?.canGoBack() ?: false, view?.canGoForward() ?: false)
+                        if (url != null && (url.startsWith("http://", true) || url.startsWith("https://", true))) {
+                            TranslationManager.detectPageLanguage(context, config.tab.id, url)
+                        }
+                    }
+
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: android.webkit.RenderProcessGoneDetail?,
+                    ): Boolean {
+                        val wv = view ?: return false
+                        (wv.parent as? ViewGroup)?.removeView(wv)
+                        runCatching { wv.destroy() }
+                        onRendererGone()
+                        return true
                     }
                 }
             }.also {
                 webViews[index] = it
+                TranslationManager.attachTabWebView(tab.id, it)
                 if (tab.url.isNotEmpty() && loadedUrls[index] != tab.url) {
                     loadedUrls[index] = tab.url
                     it.loadUrl(tab.url)
                 }
             }).also { wv ->
                 (wv.parent as? ViewGroup)?.removeView(wv)
-                wv.visibility = if (isVisibleLayer) View.VISIBLE else View.INVISIBLE
+                wv.visibility = if (isVisibleLayer) View.VISIBLE else View.GONE
                 if (isActive) wv.onResume() else if (!isVisibleLayer) wv.onPause()
             }
         },
         update = { wv ->
-            val targetVis = if (isVisibleLayer) View.VISIBLE else View.INVISIBLE
+            val currentNight = (wv.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            if (currentNight != isDark) {
+                val updatedConfig = android.content.res.Configuration(wv.resources.configuration).apply {
+                    uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                        if (isDark) {
+                            android.content.res.Configuration.UI_MODE_NIGHT_YES
+                        } else {
+                            android.content.res.Configuration.UI_MODE_NIGHT_NO
+                        }
+                }
+                @Suppress("DEPRECATION")
+                wv.resources.updateConfiguration(updatedConfig, wv.resources.displayMetrics)
+                wv.dispatchConfigurationChanged(updatedConfig)
+            }
+            val targetVis = if (isVisibleLayer) View.VISIBLE else View.GONE
             if (wv.visibility != targetVis) {
                 wv.visibility = targetVis
                 if (targetVis == View.VISIBLE) {
@@ -2412,6 +2810,7 @@ private fun BrowserPage(
                 config.tab = tab
                 config.isActive = isActive
                 config.adBlocking = adBlocking
+                config.youtubeAdScript = YoutubeAdBlock.syncScript(wv, adBlocking, config.youtubeAdScript)
                 config.dnsEndpoint = dnsEndpoint
                 config.bypassTrusted = bypassTrusted
                 config.readingTimeEnabled = readingTimeEnabled
@@ -2426,11 +2825,22 @@ private fun BrowserPage(
                 config.onDownloadStart = onDownloadStart
                 config.onDownloadComplete = onDownloadComplete
                 config.onDuplicateBlob = onDuplicateBlob
+                config.onBlobDataConfirm = onBlobDataConfirm
                 config.onBlocked = onBlocked
                 config.onDnsResolved = onDnsResolved
                 config.onHttpError = onHttpError
                 config.onPrintRequest = onPrintRequest
+                config.onRequestSiteNotification = onRequestSiteNotification
                 config.onMailtoPrompt = onMailtoPrompt
+                config.scrollingScreenshotEnabled = scrollingScreenshotEnabled
+                config.screenshotTrigger = screenshotTrigger
+                config.onScrollingScreenshot = onTriggerScrollingScreenshot
+                config.onOpenMedia = onOpenMedia
+                config.onWebViewTouch = onWebViewTouch
+                config.onWebViewSwipe = onWebViewSwipe
+                config.onFavicon = onFavicon
+                config.onVideoStateChanged = onVideoStateChanged
+                (wv as? ScrollingGestureWebView)?.updateSystemGestureExclusion()
                 if (desktopChanged) {
                     applyDesktopMode(wv, config, tab.desktopMode)
                     if (tab.url.isNotEmpty()) {
@@ -2438,9 +2848,52 @@ private fun BrowserPage(
                     }
                 }
             }
+            val rect = videoRect
+            if (inPictureInPicture && isActive && rect != null &&
+                pipBoxSize.width > 0 && pipBoxSize.height > 0 &&
+                normalSize.width > 0 && normalSize.height > 0
+            ) {
+                val pipW = pipBoxSize.width.toFloat()
+                val pipH = pipBoxSize.height.toFloat()
+                val vw = rect.widthFrac * normalSize.width
+                val vh = rect.heightFrac * normalSize.height
+                val vx = rect.leftFrac * normalSize.width
+                val vy = rect.topFrac * normalSize.height
+                if (vw > 0f && vh > 0f) {
+                    val scale = minOf(pipW / vw, pipH / vh)
+                    val offsetX = (pipW - vw * scale) / 2f
+                    val offsetY = (pipH - vh * scale) / 2f
+                    wv.pivotX = 0f
+                    wv.pivotY = 0f
+                    wv.scaleX = scale
+                    wv.scaleY = scale
+                    wv.translationX = offsetX - vx * scale
+                    wv.translationY = offsetY - vy * scale
+                }
+            } else {
+                wv.scaleX = 1f
+                wv.scaleY = 1f
+                wv.translationX = 0f
+                wv.translationY = 0f
+            }
         },
-        modifier = modifier,
+        modifier = Modifier.layout { measurable, constraints ->
+            if (inPictureInPicture && normalSize.width > 0 && normalSize.height > 0) {
+                val placeable = measurable.measure(
+                    Constraints.fixed(normalSize.width, normalSize.height),
+                )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place(0, 0)
+                }
+            } else {
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) {
+                    placeable.place(0, 0)
+                }
+            }
+        },
     )
+    }
     LaunchedEffect(index, tab.id, isActive, webViews[index]) {
         webViews[index]?.let { wv ->
             onNavChange(wv.canGoBack(), wv.canGoForward())
@@ -2455,6 +2908,18 @@ private fun BrowserPage(
             view.invalidate()
         }
     }
+}
+
+private fun isDirectMediaUrl(uri: Uri): Boolean {
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme != "http" && scheme != "https" && scheme != "content" && scheme != "file") return false
+    val path = uri.path?.lowercase() ?: return false
+    return path.endsWith(".mp4") ||
+        path.endsWith(".m3u8") ||
+        path.endsWith(".mpd") ||
+        path.endsWith(".webm") ||
+        path.endsWith(".mkv") ||
+        path.endsWith(".mov")
 }
 
 private fun buildEffectHeaders(request: WebResourceRequest): Map<String, String> {
@@ -2526,6 +2991,8 @@ private fun UrlRow(
     query: String,
     editing: Boolean,
     browserVisible: Boolean = true,
+    floating: Boolean = false,
+    onSwipeUp: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onEditStart: () -> Unit,
     onCancel: () -> Unit,
@@ -2548,7 +3015,38 @@ private fun UrlRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .then(
+                if (floating && !editing) {
+                    Modifier.pointerInput(onSwipeUp) {
+                        var dragX = 0f
+                        var dragY = 0f
+                        val thresholdPx = 24.dp.toPx()
+                        detectDragGestures(
+                            onDragStart = {
+                                dragX = 0f
+                                dragY = 0f
+                            },
+                            onDrag = { _, dragAmount ->
+                                dragX += dragAmount.x
+                                dragY += dragAmount.y
+                                if (dragY < -thresholdPx && kotlin.math.abs(dragY) > kotlin.math.abs(dragX)) {
+                                    onSwipeUp()
+                                    dragX = 0f
+                                    dragY = 0f
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(
+                start = 16.dp,
+                end = if (floating && !editing) 16.dp else 8.dp,
+                top = 8.dp,
+                bottom = 8.dp,
+            ),
     ) {
         if (editing) {
             TextField(
@@ -2608,8 +3106,9 @@ private fun UrlRow(
             Surface(
                 onClick = { if (browserVisible) onEditStart() },
                 enabled = browserVisible,
-                color = colors.surfaceContainerHigh,
+                color = if (floating) colors.surfaceContainerHigh.copy(alpha = 0.92f) else colors.surfaceContainerHigh,
                 shape = RoundedCornerShape(26.dp),
+                shadowElevation = if (floating) 8.dp else 0.dp,
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp),
@@ -3230,6 +3729,8 @@ private data class PendingDownload(
     val userAgent: String?,
     val contentDisposition: String?,
     val mimeType: String?,
+    val isBlobData: Boolean = false,
+    val blobFileName: String? = null,
 )
 
 private sealed class DuplicateDownloadPrompt(
@@ -3290,23 +3791,79 @@ private fun findKeywordMatch(
     return null
 }
 
+private const val MAX_EDIT_URI_LENGTH = 25_000
+
+private fun capFaviconBitmap(bmp: Bitmap): Bitmap {
+    val maxDim = 128
+    val w = bmp.width
+    val h = bmp.height
+    if (w <= maxDim && h <= maxDim) return bmp
+    val scale = minOf(maxDim.toFloat() / w, maxDim.toFloat() / h)
+    val targetW = (w * scale).toInt().coerceAtLeast(1)
+    val targetH = (h * scale).toInt().coerceAtLeast(1)
+    return runCatching { Bitmap.createScaledBitmap(bmp, targetW, targetH, true) }.getOrDefault(bmp)
+}
+
+private val TAIL_DELIMITERS = charArrayOf('/', '?', '#')
+private val IPV4_LIKE_REGEX = Regex("(\\d{1,3}\\.){2,3}\\d{1,3}")
+private val HOST_PORT_REGEX = Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)*:[0-9]{1,5}([/?#]|$)", RegexOption.IGNORE_CASE)
+
+private fun authorityLength(url: String): Int {
+    val schemeEnd = url.indexOf("://")
+    val hasScheme = schemeEnd != -1 && url.indexOfAny(TAIL_DELIMITERS) !in 0 until schemeEnd
+    val start = if (hasScheme) schemeEnd + 3 else 0
+    val tailStart = url.indexOfAny(TAIL_DELIMITERS, start)
+    return if (tailStart == -1) url.length else tailStart
+}
+
+private fun encodeSpacesAfterAuthority(url: String): String {
+    if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
+        return url
+    }
+    val tailStart = authorityLength(url)
+    return url.substring(0, tailStart) + url.substring(tailStart).replace(" ", "%20")
+}
+
+private fun hasQueryOrFragmentAfterSlash(input: String): Boolean {
+    val slash = input.indexOf('/')
+    return slash != -1 && input.indexOfAny(charArrayOf('?', '#'), slash) != -1
+}
+
 private fun toUrl(
     text: String,
     engine: SearchEngine,
     customEngines: List<CustomSearchEngine> = emptyList(),
     activeCustomEngine: CustomSearchEngine? = null,
 ): String {
-    val trimmed = text.trim()
+    val trimmed = text.trim { it.code <= 0x20 }.filterNot { it in "\t\n\r" }
     val keywordMatch = findKeywordMatch(trimmed, customEngines)
     if (keywordMatch != null) {
         val (matchedEngine, query) = keywordMatch
         return matchedEngine.searchUrl(query)
     }
-    val hasScheme = trimmed.startsWith("http://") || trimmed.startsWith("https://")
-    val looksLikeUrl = trimmed.contains(".") && !trimmed.contains(" ") && !hasScheme
+    val authLen = authorityLength(trimmed)
+    val authority = trimmed.substring(0, authLen)
+    val noSpaceInAuthority = ' ' !in authority
+    val schemeEnd = authority.indexOf("://")
+    val hasHttpScheme = schemeEnd >= 0 && (
+        authority.substring(0, schemeEnd).equals("http", ignoreCase = true) ||
+            authority.substring(0, schemeEnd).equals("https", ignoreCase = true)
+        )
+    val looksLikeUrl = if (' ' !in trimmed) {
+        trimmed.contains(".") && !hasHttpScheme
+    } else {
+        noSpaceInAuthority && !hasHttpScheme && (
+            authority.startsWith('[') ||
+                HOST_PORT_REGEX.containsMatchIn(trimmed) ||
+                (':' !in authority && (IPV4_LIKE_REGEX.matches(authority) || hasQueryOrFragmentAfterSlash(trimmed)))
+            )
+    }
     return when {
-        hasScheme -> trimmed
-        looksLikeUrl -> "https://$trimmed"
+        hasHttpScheme && noSpaceInAuthority -> {
+            val normalizedScheme = authority.substring(0, schemeEnd).lowercase() + trimmed.substring(schemeEnd)
+            encodeSpacesAfterAuthority(normalizedScheme)
+        }
+        looksLikeUrl -> encodeSpacesAfterAuthority("https://$trimmed")
         activeCustomEngine != null -> activeCustomEngine.searchUrl(trimmed)
         else -> engine.searchUrl(trimmed)
     }
@@ -3315,11 +3872,47 @@ private fun toUrl(
 private fun hostOf(url: String): String =
     runCatching { Uri.parse(url).host }.getOrNull() ?: ""
 
+private fun sanitizeUrlForDisplay(url: String): String {
+    val firstContentIndex = url.indexOfFirst { !it.isWhitespace() }
+    if (firstContentIndex == -1) return ""
+    val lastContentIndex = url.indexOfLast { !it.isWhitespace() }
+    val contentRange = firstContentIndex..lastContentIndex
+    return url.filterIndexed { index, ch ->
+        index in contentRange && (ch == ' ' || !ch.isWhitespace())
+    }
+}
+
+private fun String.toWellFormed(): String {
+    var result: StringBuilder? = null
+    var i = 0
+    while (i < length) {
+        val c = this[i]
+        if (i + 1 < length && Character.isSurrogatePair(c, this[i + 1])) {
+            result?.append(c)?.append(this[i + 1])
+            i += 2
+            continue
+        }
+        if (c.isSurrogate()) {
+            if (result == null) {
+                result = StringBuilder(length).append(this, 0, i)
+            }
+            result.append('\uFFFD')
+        } else {
+            result?.append(c)
+        }
+        i++
+    }
+    return result?.toString() ?: this
+}
+
 private fun displayAddress(url: String, domain: String): String {
     if (url.isBlank()) return domain
-    return url.substringAfter("://")
+    val sanitized = sanitizeUrlForDisplay(url)
+    if (sanitized.isEmpty()) return domain
+    return sanitized.substringAfter("://")
         .removePrefix("www.")
         .trimEnd('/')
+        .take(600)
 }
 
 private fun handleIntentUri(context: Context, view: WebView?, uriString: String): Boolean {
@@ -3349,4 +3942,310 @@ private fun handleIntentUri(context: Context, view: WebView?, uriString: String)
         view?.post { view.loadUrl(fallbackUrl) }
     }
     return true
+}
+
+private fun injectNotificationPolyfill(context: Context, view: WebView, url: String?) {
+    val uri = url?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return
+    val scheme = uri.scheme?.lowercase() ?: return
+    if (scheme != "http" && scheme != "https") return
+    val authority = uri.authority ?: return
+    val origin = "$scheme://$authority"
+    val perm = BrowserStore.getSiteNotificationPermission(context, origin)
+    val quotedPerm = JSONObject.quote(perm)
+    val js = """
+        (function() {
+            var perm = $quotedPerm;
+            if (window.Notification && window.Notification._lightningPatched) {
+                if (window.Notification._setPerm) window.Notification._setPerm(perm);
+                return;
+            }
+            var _waiters = [];
+            function LightningNotification(title, opts) {
+                opts = opts || {};
+                this.title = String(title || '');
+                this.body = String(opts.body || '');
+                this.tag = String(opts.tag || '');
+                if (LightningNotification.permission === 'granted' && window.LightningNotifyBridge) {
+                    window.LightningNotifyBridge.show(location.origin, this.title, this.body, this.tag);
+                }
+            }
+            LightningNotification._lightningPatched = true;
+            LightningNotification._setPerm = function(p) {
+                LightningNotification.permission = p;
+            };
+            LightningNotification.permission = perm;
+            LightningNotification.maxActions = 0;
+            LightningNotification.prototype.close = function() {};
+            LightningNotification.requestPermission = function(cb) {
+                return new Promise(function(resolve) {
+                    var finish = function(res) {
+                        LightningNotification.permission = res;
+                        if (typeof cb === 'function') { try { cb(res); } catch (_) {} }
+                        resolve(res);
+                    };
+                    if (LightningNotification.permission !== 'default') {
+                        finish(LightningNotification.permission);
+                        return;
+                    }
+                    _waiters.push(finish);
+                    if (window.LightningNotifyBridge) {
+                        window.LightningNotifyBridge.requestPermission(location.origin);
+                    } else {
+                        finish('denied');
+                    }
+                });
+            };
+            window.__lightningResolveNotifyPerm = function(res) {
+                LightningNotification.permission = res;
+                while (_waiters.length) {
+                    var fn = _waiters.shift();
+                    try { fn(res); } catch (_) {}
+                }
+            };
+            window.Notification = LightningNotification;
+        })();
+    """.trimIndent()
+    view.evaluateJavascript(js, null)
+}
+
+@Composable
+private fun TranslateLanguageDialog(
+    currentTarget: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LightningTheme.colors
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = colors.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 20.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.translate_choose_language),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.onSurface,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp),
+                ) {
+                    items(ModelRepository.supportedLanguages.size) { idx ->
+                        val lang = ModelRepository.supportedLanguages[idx]
+                        val selected = lang.code == currentTarget
+                        Surface(
+                            onClick = { onSelect(lang.code) },
+                            color = if (selected) colors.primaryContainer else Color.Transparent,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                            ) {
+                                Text(
+                                    text = lang.displayName,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = colors.onPrimaryContainer,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class ScrollingGestureWebView(context: Context) : WebView(context) {
+    private var threeFingerActive = false
+    private var gestureTriggered = false
+    private var threeFingerStartY = 0f
+
+    private var twoFingerCandidate = false
+    private var twoFingerDownTime = 0L
+    private var twoFingerStartY = 0f
+    private var lastTwoFingerTapTime = 0L
+
+    private var lastTriggerAt = 0L
+
+    private var singleTouchTracking = false
+    private var singleTouchSwiped = false
+    private var singleTouchStartY = 0f
+    private var singleTouchLastY = 0f
+    private var singleTouchLastScrollY = 0
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateSystemGestureExclusion()
+    }
+
+    fun updateSystemGestureExclusion() {
+        systemGestureExclusionRects = emptyList()
+    }
+
+    private fun fireTrigger(ev: MotionEvent, cfg: WebConfig) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastTriggerAt < 1500L) return
+        lastTriggerAt = now
+        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        cfg.onScrollingScreenshot()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val cfg = tag as? WebConfig
+        if (cfg == null || !cfg.isActive) return false
+        cfg.lastUserTouchAt = android.os.SystemClock.uptimeMillis()
+
+        if (ev.pointerCount == 1) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    cfg.onWebViewTouch()
+                    singleTouchTracking = true
+                    singleTouchSwiped = false
+                    singleTouchStartY = ev.y
+                    singleTouchLastY = ev.y
+                    singleTouchLastScrollY = scrollY
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    cfg.onWebViewTouch()
+                    if (singleTouchTracking) {
+                        val currentScrollY = scrollY
+                        val dy = ev.y - singleTouchLastY
+                        val totalDown = ev.y - singleTouchStartY
+                        if (!singleTouchSwiped && totalDown > touchSlop) {
+                            singleTouchSwiped = true
+                            cfg.onWebViewSwipe()
+                        }
+                        if (currentScrollY == singleTouchLastScrollY && dy > 0f && totalDown > touchSlop) {
+                            cfg.onScrolled(currentScrollY, -(dy.toInt().coerceAtLeast(1)))
+                        } else if (currentScrollY == singleTouchLastScrollY && dy < 0f && totalDown < -touchSlop) {
+                            cfg.onScrolled(currentScrollY, (-dy).toInt().coerceAtLeast(1))
+                        }
+                        singleTouchLastY = ev.y
+                        singleTouchLastScrollY = currentScrollY
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    cfg.onWebViewTouch()
+                    singleTouchTracking = false
+                    singleTouchSwiped = false
+                }
+            }
+        } else {
+            cfg.onWebViewTouch()
+            singleTouchTracking = false
+            singleTouchSwiped = false
+        }
+
+        val trigger = cfg.screenshotTrigger
+        if (cfg.scrollingScreenshotEnabled && trigger != BrowserStore.ScreenshotTrigger.TILE) {
+            if (ev.pointerCount >= 2) {
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            when (trigger) {
+                BrowserStore.ScreenshotTrigger.THREE_FINGER_DOWN,
+                BrowserStore.ScreenshotTrigger.THREE_FINGER_UP -> {
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            threeFingerActive = false
+                            gestureTriggered = false
+                        }
+                        MotionEvent.ACTION_POINTER_DOWN -> {
+                            if (ev.pointerCount == 3) {
+                                threeFingerStartY = (ev.getY(0) + ev.getY(1) + ev.getY(2)) / 3f
+                                threeFingerActive = true
+                                gestureTriggered = false
+                            } else if (ev.pointerCount > 3) {
+                                threeFingerActive = false
+                            }
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (threeFingerActive && !gestureTriggered && ev.pointerCount == 3) {
+                                val avgY = (ev.getY(0) + ev.getY(1) + ev.getY(2)) / 3f
+                                val deltaY = avgY - threeFingerStartY
+                                val threshold = 48f * resources.displayMetrics.density
+                                val matched = (trigger == BrowserStore.ScreenshotTrigger.THREE_FINGER_DOWN && deltaY > threshold) ||
+                                    (trigger == BrowserStore.ScreenshotTrigger.THREE_FINGER_UP && deltaY < -threshold)
+                                if (matched) {
+                                    gestureTriggered = true
+                                    threeFingerActive = false
+                                    fireTrigger(ev, cfg)
+                                    return true
+                                }
+                            }
+                        }
+                        MotionEvent.ACTION_POINTER_UP -> {
+                            if (ev.pointerCount <= 3) {
+                                threeFingerActive = false
+                            }
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            threeFingerActive = false
+                            gestureTriggered = false
+                        }
+                    }
+                    if (threeFingerActive || gestureTriggered) return true
+                }
+                BrowserStore.ScreenshotTrigger.TWO_FINGER_DOUBLE_TAP -> {
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_POINTER_DOWN -> {
+                            if (ev.pointerCount == 2) {
+                                twoFingerCandidate = true
+                                twoFingerDownTime = ev.eventTime
+                                twoFingerStartY = (ev.getY(0) + ev.getY(1)) / 2f
+                            } else {
+                                twoFingerCandidate = false
+                            }
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (twoFingerCandidate && ev.pointerCount == 2) {
+                                val avgY = (ev.getY(0) + ev.getY(1)) / 2f
+                                val slop = 24f * resources.displayMetrics.density
+                                if (kotlin.math.abs(avgY - twoFingerStartY) > slop) {
+                                    twoFingerCandidate = false
+                                }
+                            }
+                        }
+                        MotionEvent.ACTION_POINTER_UP -> {
+                            if (twoFingerCandidate && ev.pointerCount == 2) {
+                                twoFingerCandidate = false
+                                if (ev.eventTime - twoFingerDownTime < 280L) {
+                                    if (ev.eventTime - lastTwoFingerTapTime < 450L) {
+                                        lastTwoFingerTapTime = 0L
+                                        fireTrigger(ev, cfg)
+                                        return true
+                                    } else {
+                                        lastTwoFingerTapTime = ev.eventTime
+                                    }
+                                }
+                            }
+                        }
+                        MotionEvent.ACTION_CANCEL -> twoFingerCandidate = false
+                    }
+                }
+                BrowserStore.ScreenshotTrigger.TILE -> Unit
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
 }

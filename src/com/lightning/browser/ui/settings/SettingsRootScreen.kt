@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,12 +62,16 @@ fun SettingsRootScreen(
     onOpenControls: () -> Unit,
     onOpenQuickArc: () -> Unit = onOpenControls,
     onOpenBrowsing: () -> Unit,
+    onOpenTranslateLanguages: () -> Unit = onOpenBrowsing,
     onOpenAppearance: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenDns: () -> Unit = onOpenPrivacy,
     onOpenSitePermissions: () -> Unit = onOpenPrivacy,
     onOpenSearchEngine: () -> Unit,
+    onOpenSearchSuggestions: () -> Unit = onOpenSearchEngine,
     onOpenDownloads: () -> Unit,
+    onOpenContentTypeRules: () -> Unit = onOpenDownloads,
+    onOpenScreenshotSettings: () -> Unit = onOpenControls,
     onOpenAbout: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -135,6 +140,13 @@ fun SettingsRootScreen(
             onClick = onOpenPrivacy,
         ),
         SettingsSearchEntry(
+            icon = Icons.Filled.Shield,
+            title = stringResource(R.string.privacy_auto_clean_history),
+            summary = "$privacyTitle · ${stringResource(R.string.privacy_auto_clean_history_summary)}",
+            keywords = "auto clean delete history timer exit close hours days",
+            onClick = onOpenPrivacy,
+        ),
+        SettingsSearchEntry(
             icon = Icons.Filled.Palette,
             title = appearanceTitle,
             summary = themeMode.label(),
@@ -177,6 +189,13 @@ fun SettingsRootScreen(
             onClick = onOpenQuickArc,
         ),
         SettingsSearchEntry(
+            icon = Icons.Filled.TouchApp,
+            title = stringResource(R.string.controls_scrolling_screenshot),
+            summary = "$controlsTitle · ${stringResource(R.string.controls_scrolling_screenshot_summary)}",
+            keywords = "screenshot capture long page scroll three finger tile",
+            onClick = onOpenScreenshotSettings,
+        ),
+        SettingsSearchEntry(
             icon = Icons.Filled.Tab,
             title = browsingTitle,
             summary = stringResource(R.string.settings_browsing_summary),
@@ -198,6 +217,13 @@ fun SettingsRootScreen(
             onClick = onOpenBrowsing,
         ),
         SettingsSearchEntry(
+            icon = Icons.Filled.Translate,
+            title = stringResource(R.string.translate_languages_title),
+            summary = "$browsingTitle · ${stringResource(R.string.translate_languages_summary)}",
+            keywords = "translate translation offline languages download models",
+            onClick = onOpenTranslateLanguages,
+        ),
+        SettingsSearchEntry(
             icon = Icons.Filled.Language,
             title = searchEngineTitle,
             summary = resolvedSearchEngineSummary,
@@ -208,14 +234,21 @@ fun SettingsRootScreen(
             icon = Icons.Filled.Language,
             title = stringResource(R.string.search_suggestions_header),
             summary = "$searchEngineTitle · ${stringResource(R.string.search_suggestions_show)}",
-            keywords = "autocomplete address bar history bookmarks clipboard open tabs shortcuts recent searches",
-            onClick = onOpenSearchEngine,
+            keywords = "autocomplete live suggestions private",
+            onClick = onOpenSearchSuggestions,
+        ),
+        SettingsSearchEntry(
+            icon = Icons.Filled.Language,
+            title = stringResource(R.string.address_bar_header),
+            summary = "$searchEngineTitle · ${stringResource(R.string.address_bar_subtitle)}",
+            keywords = "address bar history bookmarks clipboard open tabs shortcuts recent searches",
+            onClick = onOpenSearchSuggestions,
         ),
         SettingsSearchEntry(
             icon = Icons.Filled.Download,
             title = downloadsTitle,
             summary = stringResource(R.string.settings_downloads_summary),
-            keywords = "folder save location path pdf viewer private",
+            keywords = "folder save location path private",
             onClick = onOpenDownloads,
         ),
         SettingsSearchEntry(
@@ -223,7 +256,14 @@ fun SettingsRootScreen(
             title = stringResource(R.string.pdf_viewer_default_title),
             summary = "$downloadsTitle · ${stringResource(R.string.pdf_viewer_default_inactive)}",
             keywords = "pdf reader viewer default app",
-            onClick = onOpenDownloads,
+            onClick = onOpenContentTypeRules,
+        ),
+        SettingsSearchEntry(
+            icon = Icons.Filled.Download,
+            title = stringResource(R.string.dl_files_apps_link_title),
+            summary = "$downloadsTitle · ${stringResource(R.string.dl_files_apps_subtitle)}",
+            keywords = "file types mime schemes apps open download ask",
+            onClick = onOpenContentTypeRules,
         ),
         SettingsSearchEntry(
             icon = Icons.Filled.Info,
@@ -333,69 +373,60 @@ fun SettingsRootScreen(
                 }
             }
         } else {
-            GroupedColumn(8) { i, shape ->
-                when (i) {
-                    0 -> SettingsRow(
-                        icon = Icons.Filled.Home,
-                        title = startupTitle,
-                        summary = stringResource(startupBehavior.labelRes),
-                        onClick = onOpenStartup,
+            val browsingAndSearch = listOf(
+                SettingsSearchEntry(Icons.Filled.Home, startupTitle, stringResource(startupBehavior.labelRes), onClick = onOpenStartup),
+                SettingsSearchEntry(Icons.Filled.Tab, browsingTitle, stringResource(R.string.settings_browsing_summary), onClick = onOpenBrowsing),
+                SettingsSearchEntry(Icons.Filled.Language, searchEngineTitle, resolvedSearchEngineSummary, onClick = onOpenSearchEngine),
+                SettingsSearchEntry(Icons.Filled.Download, downloadsTitle, stringResource(R.string.settings_downloads_summary), onClick = onOpenDownloads),
+            )
+            val lookAndFeel = listOf(
+                SettingsSearchEntry(Icons.Filled.Palette, appearanceTitle, themeMode.label(), onClick = onOpenAppearance),
+                SettingsSearchEntry(Icons.Filled.TouchApp, controlsTitle, stringResource(R.string.settings_controls_summary), onClick = onOpenControls),
+            )
+            val privacyAndAbout = listOf(
+                SettingsSearchEntry(Icons.Filled.Shield, privacyTitle, stringResource(R.string.settings_privacy_summary), onClick = onOpenPrivacy),
+                SettingsSearchEntry(Icons.Filled.Info, aboutTitle, stringResource(R.string.settings_about_summary), onClick = onOpenAbout),
+            )
+
+            SettingsSection(
+                title = stringResource(R.string.settings_section_browsing_search),
+                topSpacing = false,
+            ) {
+                GroupedColumn(browsingAndSearch.size) { i, shape ->
+                    val entry = browsingAndSearch[i]
+                    SettingsRow(
+                        icon = entry.icon,
+                        title = entry.title,
+                        summary = entry.summary,
+                        onClick = entry.onClick,
                         shape = shape,
                         index = i,
                     )
-                    1 -> SettingsRow(
-                        icon = Icons.Filled.Shield,
-                        title = privacyTitle,
-                        summary = stringResource(R.string.settings_privacy_summary),
-                        onClick = onOpenPrivacy,
+                }
+            }
+
+            SettingsSection(title = stringResource(R.string.settings_section_look_feel)) {
+                GroupedColumn(lookAndFeel.size) { i, shape ->
+                    val entry = lookAndFeel[i]
+                    SettingsRow(
+                        icon = entry.icon,
+                        title = entry.title,
+                        summary = entry.summary,
+                        onClick = entry.onClick,
                         shape = shape,
                         index = i,
                     )
-                    2 -> SettingsRow(
-                        icon = Icons.Filled.Palette,
-                        title = appearanceTitle,
-                        summary = themeMode.label(),
-                        onClick = onOpenAppearance,
-                        shape = shape,
-                        index = i,
-                    )
-                    3 -> SettingsRow(
-                        icon = Icons.Filled.TouchApp,
-                        title = controlsTitle,
-                        summary = stringResource(R.string.settings_controls_summary),
-                        onClick = onOpenControls,
-                        shape = shape,
-                        index = i,
-                    )
-                    4 -> SettingsRow(
-                        icon = Icons.Filled.Tab,
-                        title = browsingTitle,
-                        summary = stringResource(R.string.settings_browsing_summary),
-                        onClick = onOpenBrowsing,
-                        shape = shape,
-                        index = i,
-                    )
-                    5 -> SettingsRow(
-                        icon = Icons.Filled.Language,
-                        title = searchEngineTitle,
-                        summary = resolvedSearchEngineSummary,
-                        onClick = onOpenSearchEngine,
-                        shape = shape,
-                        index = i,
-                    )
-                    6 -> SettingsRow(
-                        icon = Icons.Filled.Download,
-                        title = downloadsTitle,
-                        summary = stringResource(R.string.settings_downloads_summary),
-                        onClick = onOpenDownloads,
-                        shape = shape,
-                        index = i,
-                    )
-                    else -> SettingsRow(
-                        icon = Icons.Filled.Info,
-                        title = aboutTitle,
-                        summary = stringResource(R.string.settings_about_summary),
-                        onClick = onOpenAbout,
+                }
+            }
+
+            SettingsSection(title = stringResource(R.string.settings_section_privacy_about)) {
+                GroupedColumn(privacyAndAbout.size) { i, shape ->
+                    val entry = privacyAndAbout[i]
+                    SettingsRow(
+                        icon = entry.icon,
+                        title = entry.title,
+                        summary = entry.summary,
+                        onClick = entry.onClick,
                         shape = shape,
                         index = i,
                     )

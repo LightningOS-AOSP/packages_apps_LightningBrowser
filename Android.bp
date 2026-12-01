@@ -19,6 +19,10 @@ android_library {
         "androidx.compose.ui_ui-text",
         "androidx.compose.ui_ui-unit",
         "androidx.lifecycle_lifecycle-runtime",
+        "androidx.media3_media3-common",
+        "androidx.media3_media3-exoplayer",
+        "androidx.media3_media3-session",
+        "androidx.media3_media3-ui",
     ],
     kotlincflags: ["-Xjvm-default=all"],
 }

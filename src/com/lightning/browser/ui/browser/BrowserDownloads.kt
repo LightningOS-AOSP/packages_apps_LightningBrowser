@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
+import com.lightning.browser.BackgroundDownloadService
 import com.lightning.browser.R
 import com.lightning.browser.ui.BrowserStore
 import com.lightning.browser.ui.settings.DownloadItem
@@ -207,6 +208,8 @@ object BrowserDownloads {
     private fun startTask(appContext: Context, task: HttpDownloadTask) {
         task.state = DownloadState.DOWNLOADING
         task.failed = false
+        val bgKey = "dl_${task.id}"
+        BackgroundDownloadService.acquire(appContext, bgKey, task.fileName)
         executor.execute {
             var conn: HttpURLConnection? = null
             try {
@@ -255,6 +258,8 @@ object BrowserDownloads {
                             if (read == -1) break
                             out.write(buffer, 0, read)
                             task.savedBytes += read
+                            val pct = if (task.totalBytes > 0L) ((task.savedBytes * 100L) / task.totalBytes).toInt() else -1
+                            BackgroundDownloadService.updateProgress(appContext, bgKey, task.fileName, pct)
                         }
                         out.flush()
                     }
@@ -275,6 +280,7 @@ object BrowserDownloads {
                             ),
                         )
                         tasks.remove(task.id)
+                        BackgroundDownloadService.showCompleted(appContext, bgKey, task.fileName)
                     } else {
                         task.failed = true
                         task.state = DownloadState.COMPLETE
@@ -288,6 +294,7 @@ object BrowserDownloads {
             } finally {
                 task.connection = null
                 runCatching { conn?.disconnect() }
+                BackgroundDownloadService.release(appContext, bgKey)
             }
         }
     }
@@ -745,7 +752,7 @@ object BrowserDownloads {
                         "${context.packageName}.fileprovider",
                         file,
                     )
-                }.getOrNull() ?: Uri.fromFile(file)
+                }.getOrNull() ?: return null
                 return uri to mime
             }
         }
@@ -756,12 +763,36 @@ object BrowserDownloads {
         resolveDownloadUri(context, item)?.first?.toString()
 
     fun openDownload(context: Context, item: DownloadItem) {
-        val (uri, mime) = resolveDownloadUri(context, item) ?: run {
+        val (uri, resolvedMime) = resolveDownloadUri(context, item) ?: run {
             locateDownload(context, item)
             return
         }
+        val isApk = item.title.endsWith(".apk", ignoreCase = true) ||
+            resolvedMime.equals("application/vnd.android.package-archive", ignoreCase = true)
+        if (isApk) {
+            if (!context.packageManager.canRequestPackageInstalls()) {
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { context.startActivity(permIntent) }
+                return
+            }
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                context.startActivity(installIntent)
+            }.onFailure {
+                locateDownload(context, item)
+            }
+            return
+        }
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, mime)
+            setDataAndType(uri, resolvedMime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching {

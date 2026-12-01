@@ -1,11 +1,15 @@
 package com.lightning.browser.ui.home
 
+import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,10 +46,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,50 +88,101 @@ fun HomeScreen(
     onAddPinned: () -> Unit = {},
     onRemovePinned: (PinnedSite) -> Unit = {},
     incognito: Boolean = false,
+    homeWallpaperEnabled: Boolean = true,
+    homeWallpaperSource: String = "",
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 12.dp,
     modifier: Modifier = Modifier,
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
+    val context = LocalContext.current
+    val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val resolvedWallpaper = remember(homeWallpaperEnabled, homeWallpaperSource, isTablet, isDark, incognito) {
+        if (homeWallpaperEnabled && !incognito) {
+            HomeWallpaper.resolveSource(context, homeWallpaperSource, isTablet, isDark)
+        } else {
+            null
+        }
+    }
+    val wallpaperBitmap by produceState<Bitmap?>(null, resolvedWallpaper) {
+        val path = resolvedWallpaper
+        value = if (path != null) HomeWallpaper.loadBitmap(context, path, 1440, 2400) else null
+    }
+    val hasWallpaper = wallpaperBitmap != null
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 24.dp, bottom = 12.dp),
-    ) {
-        HomeHeader(onOpenProfile = onOpenProfile)
-        Spacer(Modifier.height(20.dp))
-        SearchBar(onOpenSearch = onOpenSearch)
-        Spacer(Modifier.height(16.dp))
+    Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
-            visible = showClipboardBanner,
-            enter = expandVertically(tween(220)) + fadeIn(tween(220)),
-            exit = shrinkVertically(tween(180)) + fadeOut(tween(180)),
+            visible = wallpaperBitmap != null,
+            enter = fadeIn(tween(260)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Column {
-                ClipboardUrlHomeBanner(
-                    onOpen = onOpenClipboardBanner,
-                    onDismiss = onDismissClipboardBanner,
-                )
-                Spacer(Modifier.height(16.dp))
+            val bmp = wallpaperBitmap
+            if (bmp != null) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Image(
+                        bitmap = remember(bmp) { bmp.asImageBitmap() },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to colors.surface.copy(alpha = if (isDark) 0.34f else 0.40f),
+                                    0.42f to colors.surface.copy(alpha = if (isDark) 0.54f else 0.60f),
+                                    1f to colors.surface.copy(alpha = if (isDark) 0.82f else 0.86f),
+                                ),
+                            ),
+                    )
+                }
             }
         }
-        if (!showClipboardBanner) {
-            Spacer(Modifier.height(4.dp))
-        }
-        if (incognito) {
-            IncognitoNotice()
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 24.dp, bottom = bottomContentPadding),
+        ) {
+            HomeHeader(onOpenProfile = onOpenProfile)
             Spacer(Modifier.height(20.dp))
+            SearchBar(onOpenSearch = onOpenSearch, hasWallpaper = hasWallpaper)
+            Spacer(Modifier.height(16.dp))
+            AnimatedVisibility(
+                visible = showClipboardBanner,
+                enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(180)),
+            ) {
+                Column {
+                    ClipboardUrlHomeBanner(
+                        onOpen = onOpenClipboardBanner,
+                        onDismiss = onDismissClipboardBanner,
+                        hasWallpaper = hasWallpaper,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+            if (!showClipboardBanner) {
+                Spacer(Modifier.height(4.dp))
+            }
+            if (incognito) {
+                IncognitoNotice()
+                Spacer(Modifier.height(20.dp))
+            }
+            QuickAccessRow(pinnedSites, onOpenSite, onAddPinned, onRemovePinned, hasWallpaper)
+            Spacer(Modifier.height(28.dp))
+            Text(
+                text = stringResource(R.string.home_recent_header),
+                style = EyebrowTextStyle,
+                color = colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            RecentList(recentPages, onOpenSite, hasWallpaper)
         }
-        QuickAccessRow(pinnedSites, onOpenSite, onAddPinned, onRemovePinned)
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = stringResource(R.string.home_recent_header),
-            style = EyebrowTextStyle,
-            color = colors.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(12.dp))
-        RecentList(recentPages, onOpenSite)
     }
 }
 
@@ -165,10 +229,11 @@ private fun HomeHeader(onOpenProfile: () -> Unit) {
 }
 
 @Composable
-private fun SearchBar(onOpenSearch: () -> Unit) {
+private fun SearchBar(onOpenSearch: () -> Unit, hasWallpaper: Boolean = false) {
     val colors = LightningTheme.colors
     Surface(
-        color = colors.surfaceContainerHigh,
+        color = if (hasWallpaper) colors.surfaceContainerHigh.copy(alpha = 0.82f) else colors.surfaceContainerHigh,
+        border = if (hasWallpaper) BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)) else null,
         shape = CircleShape,
         onClick = onOpenSearch,
         modifier = Modifier
@@ -215,6 +280,7 @@ private fun SearchBar(onOpenSearch: () -> Unit) {
 private fun ClipboardUrlHomeBanner(
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
+    hasWallpaper: Boolean = false,
 ) {
     val colors = LightningTheme.colors
     val haptics = rememberLightningHaptics()
@@ -224,7 +290,7 @@ private fun ClipboardUrlHomeBanner(
             onOpen()
         },
         shape = RoundedCornerShape(24.dp),
-        color = colors.surfaceContainerHigh,
+        color = if (hasWallpaper) colors.surfaceContainerHigh.copy(alpha = 0.86f) else colors.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -298,6 +364,7 @@ private fun QuickAccessRow(
     onOpenSite: (String) -> Unit,
     onAddPinned: () -> Unit,
     onRemovePinned: (PinnedSite) -> Unit,
+    hasWallpaper: Boolean = false,
 ) {
     val colors = LightningTheme.colors
     val haptics = rememberLightningHaptics()
@@ -329,7 +396,13 @@ private fun QuickAccessRow(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = site.title,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = if (hasWallpaper) {
+                        MaterialTheme.typography.labelMedium.copy(
+                            shadow = Shadow(color = colors.surface.copy(alpha = 0.75f), blurRadius = 6f),
+                        )
+                    } else {
+                        MaterialTheme.typography.labelMedium
+                    },
                     color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -344,7 +417,7 @@ private fun QuickAccessRow(
                 Surface(
                     onClick = onAddPinned,
                     shape = RoundedCornerShape(20.dp),
-                    color = colors.surfaceContainerHigh,
+                    color = if (hasWallpaper) colors.surfaceContainerHigh.copy(alpha = 0.82f) else colors.surfaceContainerHigh,
                     modifier = Modifier.size(64.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -364,9 +437,13 @@ private fun QuickAccessRow(
 }
 
 @Composable
-private fun RecentList(pages: List<RecentPage>, onOpenSite: (String) -> Unit) {
+private fun RecentList(
+    pages: List<RecentPage>,
+    onOpenSite: (String) -> Unit,
+    hasWallpaper: Boolean = false,
+) {
     GroupedColumn(pages.size) { i, shape ->
-        RecentRow(pages[i], shape, i, onOpenSite)
+        RecentRow(pages[i], shape, i, onOpenSite, hasWallpaper)
     }
 }
 
@@ -376,13 +453,14 @@ private fun RecentRow(
     shape: androidx.compose.ui.graphics.Shape,
     index: Int,
     onOpenSite: (String) -> Unit,
+    hasWallpaper: Boolean = false,
 ) {
     val colors = LightningTheme.colors
     val tone = colors.tone(index)
     Surface(
-        onClick = { onOpenSite(page.domain) },
+        onClick = { onOpenSite(page.url.ifBlank { page.domain }) },
         shape = shape,
-        color = colors.surfaceContainerHigh,
+        color = if (hasWallpaper) colors.surfaceContainerHigh.copy(alpha = 0.82f) else colors.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
