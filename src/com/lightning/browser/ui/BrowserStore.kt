@@ -14,6 +14,7 @@ import com.lightning.browser.ui.settings.StartupBehavior
 import com.lightning.browser.ui.tabs.BrowserTab
 import com.lightning.browser.ui.tabs.ClosedTab
 import com.lightning.browser.ui.theme.ThemeMode
+import com.lightning.browser.widget.WidgetUpdater
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -138,6 +139,7 @@ object BrowserStore {
             .edit()
             .putString(KEY_BOOKMARKS, array.toString())
             .apply()
+        WidgetUpdater.updateAll(context)
     }
 
     fun loadHistory(context: Context): List<HistoryEntry> {
@@ -239,6 +241,7 @@ object BrowserStore {
             .edit()
             .putString(KEY_PINNED, array.toString())
             .apply()
+        WidgetUpdater.updateAll(context)
     }
 
     fun loadThemeMode(context: Context): ThemeMode =
@@ -247,6 +250,7 @@ object BrowserStore {
 
     fun saveThemeMode(context: Context, mode: ThemeMode) {
         prefs(context).edit().putString(KEY_THEME, mode.name).apply()
+        WidgetUpdater.updateAll(context)
     }
 
     fun loadSearchEngine(context: Context): SearchEngine =

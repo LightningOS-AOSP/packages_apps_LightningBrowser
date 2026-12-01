@@ -108,6 +108,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.lightning.browser.IncognitoActivity
 import com.lightning.browser.IncomingPdfRequest
+import com.lightning.browser.MainActivity
 import com.lightning.browser.R
 import com.lightning.browser.privacy.PurgeManager
 import com.lightning.browser.ui.components.PurgeConfirmDialog
@@ -201,6 +202,7 @@ fun LightningBrowserRoot(
     incognito: Boolean = false,
     initialUrl: String? = null,
     initialPdf: IncomingPdfRequest? = null,
+    widgetAction: Pair<String, Long>? = null,
     inPictureInPicture: Boolean = false,
     onVideoStateChanged: (playing: Boolean, width: Int, height: Int) -> Unit = { _, _, _ -> },
     onRegisterPipCallbacks: (
@@ -1426,6 +1428,25 @@ fun LightningBrowserRoot(
         val req = initialPdf ?: return@LaunchedEffect
         navigateTo(LightningScreen.PDF_VIEWER)
         startPdfUriOpen(req.uri, req.title, resetPage = true)
+    }
+
+    LaunchedEffect(widgetAction?.second) {
+        val action = widgetAction?.first ?: return@LaunchedEffect
+        when (action) {
+            MainActivity.WIDGET_ACTION_SEARCH -> {
+                editStartedFromHome = screen == LightningScreen.HOME
+                addressFocusSignal++
+                screen = LightningScreen.BROWSER
+            }
+            MainActivity.WIDGET_ACTION_HOME -> {
+                screenBackStack.clear()
+                screen = LightningScreen.HOME
+            }
+            MainActivity.WIDGET_ACTION_BOOKMARKS -> navigateTo(LightningScreen.BOOKMARKS)
+            MainActivity.WIDGET_ACTION_DOWNLOADS -> navigateTo(LightningScreen.DOWNLOADS)
+            MainActivity.WIDGET_ACTION_HISTORY -> navigateTo(LightningScreen.HISTORY)
+            MainActivity.WIDGET_ACTION_SAVED_PAGES -> navigateTo(LightningScreen.SAVED_PAGES)
+        }
     }
 
     val defaultBrowserLauncher = rememberLauncherForActivityResult(

@@ -122,5 +122,41 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <receiver
+            android:name=".widget.SearchBarWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_search_pill_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_search_pill_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CommandDeckWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_command_deck_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_command_deck_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.QuickBoltWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_bolt_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_bolt_info" />
+        </receiver>
     </application>
 </manifest>

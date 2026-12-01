@@ -606,4 +606,18 @@
     <string name="search_suggestions_private_summary">Allow live suggestions in private tabs</string>
     <string name="search_suggestions_device_header">From this device</string>
     <string name="search_suggestions_web_header">From the web</string>
+
+    <string name="widget_search_pill_name">Lightning Search</string>
+    <string name="widget_search_pill_desc">Quick search bar with incognito shortcut</string>
+    <string name="widget_command_deck_name">Lightning Command Deck</string>
+    <string name="widget_command_deck_desc">Search bar with your pinned sites and quick browser actions</string>
+    <string name="widget_quick_bolt_name">Lightning Quick Bolt</string>
+    <string name="widget_quick_bolt_desc">Compact search and incognito launcher</string>
+    <string name="widget_search_hint">Search or enter URL</string>
+    <string name="widget_search_short">Search</string>
+    <string name="widget_incognito">Incognito</string>
+    <string name="widget_bookmarks">Bookmarks</string>
+    <string name="widget_downloads">Downloads</string>
+    <string name="widget_history">History</string>
+    <string name="widget_saved_pages">Saved</string>
 </resources>

@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
 
     private val incomingUrl = mutableStateOf<String?>(null)
     private val incomingPdf = mutableStateOf<IncomingPdfRequest?>(null)
+    private val widgetAction = mutableStateOf<Pair<String, Long>?>(null)
     private val inPictureInPicture = mutableStateOf(false)
 
     private var hasActiveVideo = false
@@ -76,6 +77,7 @@ class MainActivity : ComponentActivity() {
             LightningBrowserRoot(
                 initialUrl = incomingUrl.value,
                 initialPdf = incomingPdf.value,
+                widgetAction = widgetAction.value,
                 inPictureInPicture = inPictureInPicture.value,
                 onVideoStateChanged = { playing, w, h ->
                     hasActiveVideo = playing
@@ -209,6 +211,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        val wAction = intent?.getStringExtra(EXTRA_WIDGET_ACTION)
+        if (!wAction.isNullOrBlank()) {
+            widgetAction.value = wAction to System.nanoTime()
+        }
         val data = intent?.data ?: return
         val sanitized = data.toString().trim { it.code <= 0x20 }.filterNot { it in "\t\n\r" }
         val normalized = Uri.parse(sanitized).normalizeScheme()
@@ -248,5 +254,12 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val ACTION_PIP_TOGGLE_PLAY = "com.lightning.browser.PIP_TOGGLE_PLAY"
+        const val EXTRA_WIDGET_ACTION = "com.lightning.browser.EXTRA_WIDGET_ACTION"
+        const val WIDGET_ACTION_SEARCH = "search"
+        const val WIDGET_ACTION_HOME = "home"
+        const val WIDGET_ACTION_BOOKMARKS = "bookmarks"
+        const val WIDGET_ACTION_DOWNLOADS = "downloads"
+        const val WIDGET_ACTION_HISTORY = "history"
+        const val WIDGET_ACTION_SAVED_PAGES = "saved_pages"
     }
 }
