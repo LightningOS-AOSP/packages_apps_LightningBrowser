@@ -365,7 +365,7 @@
     <string name="default_browser_prompt_dismiss">Not now</string>
 
     <string name="about_title">About</string>
-    <string name="about_version">Version 1.0</string>
+    <string name="about_version">Version 1.2</string>
     <string name="about_licenses">Open source licenses</string>
     <string name="about_licenses_summary">Apache 2.0, MPL 2.0 and MIT components</string>
     <string name="about_services">Third party services</string>
