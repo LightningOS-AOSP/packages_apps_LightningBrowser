@@ -620,4 +620,5 @@
     <string name="widget_downloads">Downloads</string>
     <string name="widget_history">History</string>
     <string name="widget_saved_pages">Saved</string>
+    <string name="launcher_name">Browser</string>
 </resources>
