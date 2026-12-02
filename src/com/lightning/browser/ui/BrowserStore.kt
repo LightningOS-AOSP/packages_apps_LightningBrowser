@@ -76,6 +76,7 @@ object BrowserStore {
     private const val KEY_SUGGEST_RECENT_SEARCHES = "suggest_recent_searches"
     private const val KEY_SUGGEST_SEARCH_ENGINES = "suggest_search_engines"
     private const val KEY_TAB_PREVIEWS = "tab_previews"
+    private const val KEY_FROSTED_GLASS = "frosted_glass"
     private const val KEY_CLIPBOARD_PROMPT = "clipboard_url_prompt"
     private const val KEY_WAYBACK_FALLBACK = "wayback_fallback"
     private const val KEY_TRANSLATE_ENABLED = "translate_enabled"
@@ -424,6 +425,13 @@ object BrowserStore {
 
     fun saveTabPreviewsEnabled(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_TAB_PREVIEWS, value).apply()
+    }
+
+    fun loadFrostedGlassEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_FROSTED_GLASS, false)
+
+    fun saveFrostedGlassEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FROSTED_GLASS, value).apply()
     }
 
     fun loadClipboardPromptEnabled(context: Context): Boolean =

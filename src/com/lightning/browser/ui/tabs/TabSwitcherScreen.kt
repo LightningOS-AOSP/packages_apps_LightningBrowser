@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -86,7 +87,12 @@ import com.lightning.browser.ui.components.GroupedColumn
 import com.lightning.browser.ui.components.ShapedIcon
 import com.lightning.browser.ui.theme.EyebrowTextStyle
 import com.lightning.browser.ui.theme.ExpressiveShapes
+import com.lightning.browser.ui.theme.GlassTier
 import com.lightning.browser.ui.theme.LightningTheme
+import com.lightning.browser.ui.theme.glassBorderBrush
+import com.lightning.browser.ui.theme.glassFillColor
+import com.lightning.browser.ui.theme.glassSheenBrush
+import com.lightning.browser.ui.theme.lightningGlass
 import com.lightning.browser.ui.theme.rememberLightningHaptics
 import com.lightning.browser.ui.theme.tone
 
@@ -305,6 +311,9 @@ internal fun TabsSearchBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
+    val frosted = LightningTheme.frostedGlass
+    val searchShape = RoundedCornerShape(28.dp)
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val imeVisible = WindowInsets.isImeVisible
@@ -356,15 +365,24 @@ internal fun TabsSearchBar(
             focusManager.clearFocus()
             keyboard?.hide()
         }),
-        shape = RoundedCornerShape(28.dp),
+        shape = searchShape,
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = colors.surfaceContainerHigh,
-            unfocusedContainerColor = colors.surfaceContainerHigh,
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
             cursorColor = colors.primary,
         ),
-        modifier = modifier.onFocusChanged { isFocused = it.isFocused },
+        modifier = modifier
+            .lightningGlass(
+                shape = searchShape,
+                colors = colors,
+                isDark = isDark,
+                enabled = frosted,
+                fallbackColor = colors.surfaceContainerHigh,
+                tier = GlassTier.CARD,
+            )
+            .onFocusChanged { isFocused = it.isFocused },
     )
 }
 
@@ -392,7 +410,13 @@ private fun TabCard(
     val colors = LightningTheme.colors
     // Private tabs get the violet secondary wash so they stand out from the
     // normal surface ones.
-    val cardColor = if (tab.private) colors.secondaryContainer else colors.surfaceContainerHigh
+    val isDark = LightningTheme.isDark
+    val frosted = LightningTheme.frostedGlass
+    val cardColor = when {
+        tab.private -> colors.secondaryContainer
+        frosted -> glassFillColor(colors, isDark)
+        else -> colors.surfaceContainerHigh
+    }
     val onCardColor = if (tab.private) colors.onSecondaryContainer else colors.onSurface
 
     var appeared by remember(tab.id) { mutableStateOf(false) }
@@ -424,19 +448,32 @@ private fun TabCard(
         shape = ExpressiveShapes.diagonal(index, big = 32, small = 10),
         color = cardColor,
         contentColor = onCardColor,
+        border = if (frosted) BorderStroke(1.dp, glassBorderBrush(isDark, 0.8f)) else null,
         modifier = modifier.graphicsLayer {
             scaleX = scale
             scaleY = scale
             this.alpha = alpha
         },
     ) {
-        Column {
+        Column(
+            modifier = if (frosted && !tab.private) {
+                Modifier.background(glassSheenBrush(isDark))
+            } else {
+                Modifier
+            },
+        ) {
             // Thumbnail placeholder until real WebView captures land.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(110.dp)
-                    .background(colors.surfaceContainerHighest),
+                    .background(
+                        when {
+                            frosted && tab.private -> colors.secondaryContainer.copy(alpha = 0.45f)
+                            frosted -> glassFillColor(colors, isDark, tier = GlassTier.SUBTLE)
+                            else -> colors.surfaceContainerHighest
+                        },
+                    ),
             ) {
                 if (tab.url.isNotEmpty() && thumbnail != null) {
                     val imageBitmap = remember(thumbnail) { thumbnail.asImageBitmap() }
@@ -459,7 +496,12 @@ private fun TabCard(
                 }
                 Surface(
                     onClick = { closing = true },
-                    color = colors.surface.copy(alpha = 0.85f),
+                    color = if (frosted) {
+                        glassFillColor(colors, isDark, tier = GlassTier.OVERLAY)
+                    } else {
+                        colors.surface.copy(alpha = 0.85f)
+                    },
+                    border = if (frosted) BorderStroke(0.75.dp, glassBorderBrush(isDark, 0.7f)) else null,
                     shape = ExpressiveShapes.Burst8,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -494,6 +536,7 @@ private fun TabCard(
                         text = tab.title,
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (tab.domain.isNotEmpty()) {
                         Text(
@@ -501,6 +544,7 @@ private fun TabCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -515,6 +559,8 @@ private fun CloseAllTabsConfirmDialog(
     onConfirm: () -> Unit,
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
+    val frosted = LightningTheme.frostedGlass
     val errorColor = MaterialTheme.colorScheme.error
     val onErrorColor = MaterialTheme.colorScheme.onError
     val errorContainer = MaterialTheme.colorScheme.errorContainer
@@ -523,13 +569,20 @@ private fun CloseAllTabsConfirmDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerHigh,
-            tonalElevation = 6.dp,
-            shadowElevation = 6.dp,
+            color = if (frosted) {
+                glassFillColor(colors, isDark, tier = GlassTier.OVERLAY)
+            } else {
+                colors.surfaceContainerHigh
+            },
+            border = if (frosted) BorderStroke(1.dp, glassBorderBrush(isDark, 1f)) else null,
+            tonalElevation = if (frosted) 0.dp else 6.dp,
+            shadowElevation = if (frosted) 12.dp else 6.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier
+                    .then(if (frosted) Modifier.background(glassSheenBrush(isDark)) else Modifier)
+                    .padding(24.dp),
             ) {
                 ShapedIcon(
                     icon = Icons.Filled.TabUnselected,

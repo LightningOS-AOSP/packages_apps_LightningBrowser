@@ -45,6 +45,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -166,6 +167,8 @@ import com.lightning.browser.ui.settings.searchUrl
 import com.lightning.browser.ui.tabs.BrowserTab
 import com.lightning.browser.ui.theme.ExpressiveShapes
 import com.lightning.browser.ui.theme.LightningTheme
+import com.lightning.browser.ui.theme.glassBorderBrush
+import com.lightning.browser.ui.theme.glassFillColor
 import com.lightning.browser.ui.theme.tone
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -3085,8 +3088,16 @@ private fun UrlRow(
                 keyboardActions = KeyboardActions(onGo = { onSubmit() }),
                 shape = RoundedCornerShape(28.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = colors.surfaceContainerHigh,
-                    unfocusedContainerColor = colors.surfaceContainerHigh,
+                    focusedContainerColor = if (LightningTheme.frostedGlass) {
+                        glassFillColor(colors, LightningTheme.isDark, elevated = true)
+                    } else {
+                        colors.surfaceContainerHigh
+                    },
+                    unfocusedContainerColor = if (LightningTheme.frostedGlass) {
+                        glassFillColor(colors, LightningTheme.isDark, elevated = true)
+                    } else {
+                        colors.surfaceContainerHigh
+                    },
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     cursorColor = colors.primary,
@@ -3103,12 +3114,19 @@ private fun UrlRow(
                 )
             }
         } else {
+            val isDark = LightningTheme.isDark
+            val frosted = LightningTheme.frostedGlass
             Surface(
                 onClick = { if (browserVisible) onEditStart() },
                 enabled = browserVisible,
-                color = if (floating) colors.surfaceContainerHigh.copy(alpha = 0.92f) else colors.surfaceContainerHigh,
+                color = when {
+                    frosted -> glassFillColor(colors, isDark, elevated = true)
+                    floating -> colors.surfaceContainerHigh.copy(alpha = 0.92f)
+                    else -> colors.surfaceContainerHigh
+                },
                 shape = RoundedCornerShape(26.dp),
-                shadowElevation = if (floating) 8.dp else 0.dp,
+                border = if (frosted) BorderStroke(1.dp, glassBorderBrush(isDark)) else null,
+                shadowElevation = if (frosted) 0.dp else if (floating) 8.dp else 0.dp,
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp),
