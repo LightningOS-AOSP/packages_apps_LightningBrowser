@@ -79,12 +79,16 @@ import com.lightning.browser.ui.components.MorphButton
 import com.lightning.browser.ui.components.TonalIconButton
 import com.lightning.browser.ui.theme.ExpressiveShapes
 import com.lightning.browser.ui.theme.LightningTheme
+import com.lightning.browser.ui.theme.glassBorderBrush
+import com.lightning.browser.ui.theme.glassFillColor
+import com.lightning.browser.ui.theme.glassSheenBrush
 
 @Composable
 fun LightningBottomBar(
     modifier: Modifier = Modifier,
     floating: Boolean = false,
     translucent: Boolean = floating,
+    frostedGlassEnabled: Boolean = false,
     unified: Boolean = false,
     address: String = "",
     favicon: Bitmap? = null,
@@ -170,16 +174,51 @@ fun LightningBottomBar(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val pillColor = if (translucent) colors.surfaceContainerHighest.copy(alpha = 0.88f) else colors.surfaceContainerHighest
-        val pillElevation = if (translucent) 12.dp else 10.dp
+        val isDark = LightningTheme.isDark
+        val isWebAddress = address.startsWith("http://", ignoreCase = true) ||
+            address.startsWith("https://", ignoreCase = true)
+        val ambientTint = remember(frostedGlassEnabled, isWebAddress, favicon, colors.surfaceContainer) {
+            if (frostedGlassEnabled && isWebAddress && favicon != null) {
+                extractFaviconContainerColor(favicon, colors.surfaceContainer)
+            } else {
+                null
+            }
+        }
+        val targetPillColor = when {
+            frostedGlassEnabled -> glassFillColor(colors, isDark, accentHint = ambientTint, elevated = true)
+            translucent -> colors.surfaceContainerHighest.copy(alpha = 0.88f)
+            else -> colors.surfaceContainerHighest
+        }
+        val pillColor by animateColorAsState(
+            targetValue = targetPillColor,
+            animationSpec = tween(220),
+            label = "bottomBarGlassFill",
+        )
+        val pillElevation = if (frostedGlassEnabled) 0.dp else if (translucent) 12.dp else 10.dp
+        val pillBorder = if (frostedGlassEnabled) {
+            androidx.compose.foundation.BorderStroke(1.dp, glassBorderBrush(isDark))
+        } else {
+            null
+        }
 
         Surface(
             color = pillColor,
             shape = RoundedCornerShape(cornerRadius),
+            border = pillBorder,
             shadowElevation = pillElevation,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (frostedGlassEnabled) {
+                            Modifier.background(glassSheenBrush(isDark))
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
                 if (unified && progress < 100) {
                     LinearProgressIndicator(
                         progress = { progress / 100f },

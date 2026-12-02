@@ -62,6 +62,9 @@ import com.lightning.browser.ui.BrowserStore.QuickArcSize
 import com.lightning.browser.ui.BrowserStore.QuickArcStyle
 import com.lightning.browser.ui.theme.ExpressiveShapes
 import com.lightning.browser.ui.theme.LightningTheme
+import com.lightning.browser.ui.theme.glassBorderBrush
+import com.lightning.browser.ui.theme.glassFillColor
+import com.lightning.browser.ui.theme.glassSheenBrush
 import com.lightning.browser.ui.theme.rememberLightningHaptics
 import kotlin.math.cos
 import kotlin.math.sin
@@ -108,6 +111,7 @@ fun QuickArcMenu(
     arcSize: QuickArcSize,
     items: List<QuickArcAction>,
     unified: Boolean = false,
+    frostedGlassEnabled: Boolean = false,
     onDismiss: () -> Unit,
     onSelectAction: (QuickArcAction) -> Unit,
 ) {
@@ -150,6 +154,7 @@ fun QuickArcMenu(
                 progress = progress,
                 alpha = alpha,
                 interactive = true,
+                frostedGlassEnabled = frostedGlassEnabled,
                 onSelectAction = onSelectAction,
             )
         }
@@ -164,6 +169,7 @@ fun QuickArcContent(
     progress: Float = 1f,
     alpha: Float = 1f,
     interactive: Boolean = true,
+    frostedGlassEnabled: Boolean = false,
     onSelectAction: (QuickArcAction) -> Unit = {},
 ) {
     val colors = LightningTheme.colors
@@ -198,8 +204,13 @@ fun QuickArcContent(
         }
 
         if (style == QuickArcStyle.HOLLOW) {
-            val bandColor = colors.surfaceContainerHighest
-            val borderColor = colors.outlineVariant.copy(alpha = 0.4f)
+            val isDark = LightningTheme.isDark
+            val bandColor = if (frostedGlassEnabled) glassFillColor(colors, isDark, elevated = true) else colors.surfaceContainerHighest
+            val borderColor = if (frostedGlassEnabled) {
+                Color.White.copy(alpha = if (isDark) 0.22f else 0.72f)
+            } else {
+                colors.outlineVariant.copy(alpha = 0.4f)
+            }
             val bandThickness = (68f * scale).dp
             val bottomCenterOffset = (36f * scale).dp
             val ringRadius = ((containerWidth - bandThickness) / 2f - 4.dp).coerceAtLeast(56.dp)
@@ -252,21 +263,42 @@ fun QuickArcContent(
                 )
             }
         } else {
+            val isDark = LightningTheme.isDark
+            val panelColor = if (frostedGlassEnabled) {
+                glassFillColor(colors, isDark, elevated = true)
+            } else {
+                colors.surfaceContainerHighest
+            }
+            val panelBorder = if (frostedGlassEnabled) {
+                BorderStroke(1.dp, glassBorderBrush(isDark))
+            } else {
+                BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.35f))
+            }
             Surface(
-                color = colors.surfaceContainerHighest,
+                color = panelColor,
                 shape = RoundedCornerShape(
                     topStart = containerWidth / 2f,
                     topEnd = containerWidth / 2f,
                     bottomStart = 28.dp,
                     bottomEnd = 28.dp,
                 ),
-                shadowElevation = 18.dp,
-                border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.35f)),
+                shadowElevation = if (frostedGlassEnabled) 0.dp else 18.dp,
+                border = panelBorder,
                 modifier = Modifier
                     .size(width = containerWidth, height = containerHeight)
                     .then(motionModifier),
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (frostedGlassEnabled) {
+                                Modifier.background(glassSheenBrush(isDark))
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -54,7 +55,10 @@ import com.lightning.browser.R
 import com.lightning.browser.ui.components.ShapedIcon
 import com.lightning.browser.ui.components.TonalIconButton
 import com.lightning.browser.ui.theme.ExpressiveShapes
+import com.lightning.browser.ui.theme.GlassTier
 import com.lightning.browser.ui.theme.LightningTheme
+import com.lightning.browser.ui.theme.glassBorderBrush
+import com.lightning.browser.ui.theme.glassFillColor
 import com.lightning.browser.ui.theme.rememberLightningHaptics
 import com.lightning.browser.ui.theme.tone
 import com.lightning.browser.ui.theme.ThemeMode
@@ -147,6 +151,8 @@ fun SettingsRow(
     danger: Boolean = false,
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
+    val frosted = LightningTheme.frostedGlass
     val tone = colors.tone(index % 3)
     val iconContainer = if (danger) MaterialTheme.colorScheme.errorContainer else tone.container
     val iconTint = if (danger) MaterialTheme.colorScheme.error else tone.content
@@ -154,7 +160,8 @@ fun SettingsRow(
     Surface(
         onClick = onClick,
         shape = shape,
-        color = colors.surfaceContainerHigh,
+        color = if (frosted) glassFillColor(colors, isDark, tier = GlassTier.SUBTLE) else colors.surfaceContainerHigh,
+        border = if (frosted) BorderStroke(1.dp, glassBorderBrush(isDark, 0.75f)) else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -205,6 +212,8 @@ fun SettingsSwitchRow(
     enabled: Boolean = true,
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
+    val frosted = LightningTheme.frostedGlass
     val haptics = rememberLightningHaptics()
     Surface(
         onClick = {
@@ -215,7 +224,8 @@ fun SettingsSwitchRow(
         },
         enabled = enabled,
         shape = shape,
-        color = colors.surfaceContainerHigh,
+        color = if (frosted) glassFillColor(colors, isDark, tier = GlassTier.SUBTLE) else colors.surfaceContainerHigh,
+        border = if (frosted) BorderStroke(1.dp, glassBorderBrush(isDark, 0.75f)) else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -277,6 +287,8 @@ fun SettingsRadioRow(
     shape: Shape = ExpressiveShapes.grouped(0, 1),
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
+    val frosted = LightningTheme.frostedGlass
     val haptics = rememberLightningHaptics()
     Surface(
         onClick = {
@@ -284,7 +296,8 @@ fun SettingsRadioRow(
             onClick()
         },
         shape = shape,
-        color = colors.surfaceContainerHigh,
+        color = if (frosted) glassFillColor(colors, isDark, tier = GlassTier.SUBTLE) else colors.surfaceContainerHigh,
+        border = if (frosted) BorderStroke(1.dp, glassBorderBrush(isDark, 0.75f)) else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

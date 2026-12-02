@@ -32,10 +32,12 @@ import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -50,6 +52,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -57,6 +60,7 @@ import com.lightning.browser.R
 import com.lightning.browser.ui.components.ShapedIcon
 import com.lightning.browser.ui.theme.ExpressiveShapes
 import com.lightning.browser.ui.theme.LightningTheme
+import com.lightning.browser.ui.theme.glassFillColor
 import com.lightning.browser.ui.theme.tone
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,6 +68,7 @@ import com.lightning.browser.ui.theme.tone
 fun AppMenuSheet(
     visible: Boolean,
     onHide: () -> Unit,
+    onClosing: () -> Unit = {},
     onOpen: (LightningScreen) -> Unit,
     onCopyUrl: () -> Unit = {},
     onReload: () -> Unit = {},
@@ -96,7 +101,14 @@ fun AppMenuSheet(
         }
     }
 
+    LaunchedEffect(sheetState.targetValue) {
+        if (visible && sheetState.currentValue != SheetValue.Hidden && sheetState.targetValue == SheetValue.Hidden) {
+            onClosing()
+        }
+    }
+
     fun dismissSmoothly(afterHide: () -> Unit = {}) {
+        onClosing()
         scope.launch {
             runCatching { sheetState.hide() }
             renderSheet = false
@@ -106,6 +118,9 @@ fun AppMenuSheet(
     }
 
     if (renderSheet) {
+        val colors = LightningTheme.colors
+        val isDark = LightningTheme.isDark
+        val frosted = LightningTheme.frostedGlass
         ModalBottomSheet(
             onDismissRequest = {
                 renderSheet = false
@@ -113,7 +128,8 @@ fun AppMenuSheet(
             },
             sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-            containerColor = LightningTheme.colors.surfaceContainerLow,
+            containerColor = if (frosted) glassFillColor(colors, isDark, elevated = true) else colors.surfaceContainerLow,
+            scrimColor = if (frosted) Color.Black.copy(alpha = 0.24f) else BottomSheetDefaults.ScrimColor,
         ) {
             val actions = buildList {
                 if (copyUrlVisible) {

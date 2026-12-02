@@ -20,6 +20,7 @@ import androidx.core.view.WindowCompat
 
 val LocalLightningColors = staticCompositionLocalOf { lightColors }
 val LocalLightningDark = staticCompositionLocalOf { false }
+val LocalLightningFrostedGlass = staticCompositionLocalOf { false }
 
 enum class ThemeMode { LIGHT, DARK, AMOLED, SYSTEM }
 
@@ -33,6 +34,7 @@ fun lightningColorsFor(themeMode: ThemeMode, systemDark: Boolean): LightningColo
 @Composable
 fun LightningTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    frostedGlass: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -119,6 +121,7 @@ fun LightningTheme(
     CompositionLocalProvider(
         LocalLightningColors provides colors,
         LocalLightningDark provides dark,
+        LocalLightningFrostedGlass provides frostedGlass,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -134,6 +137,8 @@ object LightningTheme {
         @Composable get() = LocalLightningColors.current
     val isDark: Boolean
         @Composable get() = LocalLightningDark.current
+    val frostedGlass: Boolean
+        @Composable get() = LocalLightningFrostedGlass.current
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
