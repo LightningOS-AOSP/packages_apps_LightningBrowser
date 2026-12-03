@@ -35,7 +35,7 @@ data class IncomingPdfRequest(
 
 class MainActivity : ComponentActivity() {
 
-    private val incomingUrl = mutableStateOf<String?>(null)
+    private val incomingUrl = mutableStateOf<Pair<String, Long>?>(null)
     private val incomingPdf = mutableStateOf<IncomingPdfRequest?>(null)
     private val widgetAction = mutableStateOf<Pair<String, Long>?>(null)
     private val inPictureInPicture = mutableStateOf(false)
@@ -231,7 +231,7 @@ class MainActivity : ComponentActivity() {
                 token = System.nanoTime(),
             )
         } else if (scheme == "http" || scheme == "https") {
-            incomingUrl.value = sanitized
+            incomingUrl.value = sanitized to System.nanoTime()
         }
     }
 
