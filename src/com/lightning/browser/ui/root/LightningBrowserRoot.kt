@@ -202,7 +202,7 @@ private fun destroyWebView(wv: WebView?) {
 @Composable
 fun LightningBrowserRoot(
     incognito: Boolean = false,
-    initialUrl: String? = null,
+    initialUrl: Pair<String, Long>? = null,
     initialPdf: IncomingPdfRequest? = null,
     widgetAction: Pair<String, Long>? = null,
     inPictureInPicture: Boolean = false,
@@ -1425,9 +1425,10 @@ fun LightningBrowserRoot(
         screen = LightningScreen.BROWSER
     }
 
-    LaunchedEffect(initialUrl) {
-        if (!initialUrl.isNullOrBlank()) {
-            openSite(initialUrl)
+    LaunchedEffect(initialUrl?.second) {
+        val url = initialUrl?.first ?: return@LaunchedEffect
+        if (url.isNotBlank()) {
+            openInNewTab(url)
         }
     }
 
