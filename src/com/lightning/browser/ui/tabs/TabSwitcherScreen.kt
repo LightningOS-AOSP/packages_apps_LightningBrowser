@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +88,8 @@ import com.lightning.browser.ui.components.ShapedIcon
 import com.lightning.browser.ui.theme.EyebrowTextStyle
 import com.lightning.browser.ui.theme.ExpressiveShapes
 import com.lightning.browser.ui.theme.LightningTheme
+import com.lightning.browser.ui.theme.glassBorderBrush
+import com.lightning.browser.ui.theme.glassFillColor
 import com.lightning.browser.ui.theme.rememberLightningHaptics
 import com.lightning.browser.ui.theme.tone
 
@@ -138,13 +141,15 @@ fun TabSwitcherScreen(
 
     val queryTrimmed = searchQuery.trim()
     val modeTabs = remember(tabs.toList(), showPrivateOnly) {
-        tabs.mapIndexed { idx, tab -> idx to tab }.filter { (_, tab) ->
-            when (showPrivateOnly) {
-                null -> true
-                true -> tab.private
-                false -> !tab.private
+        tabs.mapIndexed { idx, tab -> idx to tab }
+            .filter { (_, tab) ->
+                when (showPrivateOnly) {
+                    null -> true
+                    true -> tab.private
+                    false -> !tab.private
+                }
             }
-        }
+            .sortedByDescending { (_, tab) -> tab.lastActiveAt }
     }
     val filteredTabs = remember(modeTabs, queryTrimmed) {
         modeTabs.filter { (_, tab) ->
@@ -392,7 +397,13 @@ private fun TabCard(
     val colors = LightningTheme.colors
     // Private tabs get the violet secondary wash so they stand out from the
     // normal surface ones.
-    val cardColor = if (tab.private) colors.secondaryContainer else colors.surfaceContainerHigh
+    val isDark = LightningTheme.isDark
+    val frosted = LightningTheme.frostedGlass
+    val cardColor = when {
+        tab.private -> colors.secondaryContainer
+        frosted -> glassFillColor(colors, isDark)
+        else -> colors.surfaceContainerHigh
+    }
     val onCardColor = if (tab.private) colors.onSecondaryContainer else colors.onSurface
 
     var appeared by remember(tab.id) { mutableStateOf(false) }
@@ -424,6 +435,7 @@ private fun TabCard(
         shape = ExpressiveShapes.diagonal(index, big = 32, small = 10),
         color = cardColor,
         contentColor = onCardColor,
+        border = if (frosted) BorderStroke(1.dp, glassBorderBrush(isDark, 0.8f)) else null,
         modifier = modifier.graphicsLayer {
             scaleX = scale
             scaleY = scale

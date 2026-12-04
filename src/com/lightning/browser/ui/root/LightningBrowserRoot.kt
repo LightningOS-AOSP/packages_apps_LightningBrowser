@@ -94,6 +94,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
@@ -200,7 +202,7 @@ private fun destroyWebView(wv: WebView?) {
 @Composable
 fun LightningBrowserRoot(
     incognito: Boolean = false,
-    initialUrl: String? = null,
+    initialUrl: Pair<String, Long>? = null,
     initialPdf: IncomingPdfRequest? = null,
     widgetAction: Pair<String, Long>? = null,
     inPictureInPicture: Boolean = false,
@@ -397,6 +399,7 @@ fun LightningBrowserRoot(
     var quickArcItems by remember { mutableStateOf(BrowserStore.loadQuickArcItems(context)) }
     var tabPreviewsEnabled by remember { mutableStateOf(BrowserStore.loadTabPreviewsEnabled(context)) }
     var readingTimeEnabled by remember { mutableStateOf(BrowserStore.loadReadingTimeEnabled(context)) }
+    var frostedGlassEnabled by remember { mutableStateOf(BrowserStore.loadFrostedGlassEnabled(context)) }
     var homeWallpaperEnabled by remember { mutableStateOf(BrowserStore.loadHomeWallpaperEnabled(context)) }
     var homeWallpaperSource by remember { mutableStateOf(BrowserStore.loadHomeWallpaperSource(context)) }
     var waybackEnabled by remember { mutableStateOf(BrowserStore.loadWaybackEnabled(context)) }
@@ -464,6 +467,7 @@ fun LightningBrowserRoot(
         mutableStateListOf<ClosedTab>().apply { if (!incognito) addAll(BrowserStore.loadClosedTabs(context)) }
     }
     var showMenu by remember { mutableStateOf(false) }
+    var menuClosing by remember { mutableStateOf(false) }
     var printPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showQuickArc by remember { mutableStateOf(false) }
     var tabsReturnScreen by remember { mutableStateOf(LightningScreen.HOME) }
@@ -660,6 +664,9 @@ fun LightningBrowserRoot(
     LaunchedEffect(readingTimeEnabled) {
         if (!incognito) BrowserStore.saveReadingTimeEnabled(context, readingTimeEnabled)
     }
+    LaunchedEffect(frostedGlassEnabled) {
+        if (!incognito) BrowserStore.saveFrostedGlassEnabled(context, frostedGlassEnabled)
+    }
     LaunchedEffect(homeWallpaperEnabled) {
         if (!incognito) BrowserStore.saveHomeWallpaperEnabled(context, homeWallpaperEnabled)
     }
@@ -697,11 +704,11 @@ fun LightningBrowserRoot(
         if (!incognito) BrowserStore.saveAutoCloseInactiveDays(context, autoCloseInactiveDays)
     }
     LaunchedEffect(activeIndex, screen) {
-        if (!incognito && screen == LightningScreen.BROWSER) {
+        if (screen == LightningScreen.BROWSER) {
             val tab = tabs.getOrNull(activeIndex)
-            if (tab != null && !tab.private) {
+            if (tab != null) {
                 val now = System.currentTimeMillis()
-                if (now - tab.lastActiveAt > 60_000L) {
+                if (now - tab.lastActiveAt > 1_000L) {
                     tabs[activeIndex] = tab.copy(lastActiveAt = now)
                 }
             }
@@ -1369,7 +1376,7 @@ fun LightningBrowserRoot(
             0
         } else {
             val index = activeIndex.coerceIn(tabs.indices)
-            tabs[index] = tabs[index].copy(url = url, domain = hostOf(url))
+            tabs[index] = tabs[index].copy(url = url, domain = hostOf(url), lastActiveAt = System.currentTimeMillis())
             index
         }
         activeIndex = targetIdx
@@ -1386,7 +1393,12 @@ fun LightningBrowserRoot(
         val existingEmpty = tabs.indexOfFirst { it.url.isEmpty() && it.private == isPrivateNewTab }
         var createdId: String? = null
         val targetIdx = if (existingEmpty >= 0) {
-            tabs[existingEmpty] = tabs[existingEmpty].copy(title = host, domain = host, url = url)
+            tabs[existingEmpty] = tabs[existingEmpty].copy(
+                title = host,
+                domain = host,
+                url = url,
+                lastActiveAt = System.currentTimeMillis(),
+            )
             existingEmpty
         } else {
             val tab = BrowserTab(title = host, domain = host, url = url, private = isPrivateNewTab)
@@ -1418,9 +1430,10 @@ fun LightningBrowserRoot(
         screen = LightningScreen.BROWSER
     }
 
-    LaunchedEffect(initialUrl) {
-        if (!initialUrl.isNullOrBlank()) {
-            openSite(initialUrl)
+    LaunchedEffect(initialUrl?.second) {
+        val url = initialUrl?.first ?: return@LaunchedEffect
+        if (url.isNotBlank()) {
+            openInNewTab(url)
         }
     }
 
@@ -1646,7 +1659,7 @@ fun LightningBrowserRoot(
     }
 
     CompositionLocalProvider(LocalHapticsEnabled provides hapticsEnabled) {
-        LightningTheme(themeMode = themeMode) {
+        LightningTheme(themeMode = themeMode, frostedGlass = frostedGlassEnabled) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1958,10 +1971,26 @@ fun LightningBrowserRoot(
                     enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.96f),
                     exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.96f),
                 ) {
+                    val quickArcBackdropBlur by animateDpAsState(
+                        targetValue = if ((showQuickArc || (showMenu && !menuClosing)) && frostedGlassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            14.dp
+                        } else {
+                            0.dp
+                        },
+                        animationSpec = tween(140),
+                        label = "quickArcBackdropBlur",
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(LightningTheme.colors.surface)
+                            .then(
+                                if (quickArcBackdropBlur > 0.dp) {
+                                    Modifier.blur(quickArcBackdropBlur, BlurredEdgeTreatment.Rectangle)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -1996,6 +2025,7 @@ fun LightningBrowserRoot(
                         incognito = incognito,
                         homeWallpaperEnabled = homeWallpaperEnabled,
                         homeWallpaperSource = homeWallpaperSource,
+                        frostedGlassEnabled = frostedGlassEnabled,
                         bottomContentPadding = if (homeHasWallpaper && showBar) BAR_BOTTOM_PADDING + 12.dp else 12.dp,
                         onRemovePinned = { site ->
                             pinnedSites.remove(site)
@@ -2500,6 +2530,8 @@ fun LightningBrowserRoot(
                         onTabPreviewsChange = { tabPreviewsEnabled = it },
                         readingTimeEnabled = readingTimeEnabled,
                         onReadingTimeChange = { readingTimeEnabled = it },
+                        frostedGlassEnabled = frostedGlassEnabled,
+                        onFrostedGlassChange = { frostedGlassEnabled = it },
                         homeWallpaperEnabled = homeWallpaperEnabled,
                         onHomeWallpaperEnabledChange = { homeWallpaperEnabled = it },
                         homeWallpaperSource = homeWallpaperSource,
@@ -2571,6 +2603,7 @@ fun LightningBrowserRoot(
                     LightningBottomBar(
                         floating = floatingToolbarsEnabled && screen == LightningScreen.BROWSER,
                         translucent = (floatingToolbarsEnabled && screen == LightningScreen.BROWSER) || homeHasWallpaper,
+                        frostedGlassEnabled = frostedGlassEnabled,
                         unified = isUnifiedBottom,
                         address = currentTab?.url?.ifEmpty { currentTab.domain }.orEmpty(),
                         favicon = browserFavicon,
@@ -2642,7 +2675,10 @@ fun LightningBrowserRoot(
                                 screen = LightningScreen.BOOKMARKS
                             }
                         },
-                        onMenu = { showMenu = true },
+                        onMenu = {
+                            menuClosing = false
+                            showMenu = true
+                        },
                         translateState = barTranslateState,
                         onTranslateClick = {
                             lastBarInteractionToken++
@@ -2691,6 +2727,7 @@ fun LightningBrowserRoot(
                 arcSize = quickArcSize,
                 items = quickArcItems,
                 unified = isUnifiedBottom,
+                frostedGlassEnabled = frostedGlassEnabled,
                 onDismiss = { showQuickArc = false },
                 onSelectAction = { action ->
                     showQuickArc = false
@@ -2726,7 +2763,11 @@ fun LightningBrowserRoot(
             )
             AppMenuSheet(
                 visible = showMenu,
-                onHide = { showMenu = false },
+                onClosing = { menuClosing = true },
+                onHide = {
+                    menuClosing = false
+                    showMenu = false
+                },
                 onCopyUrl = { copyUrl() },
                 onReload = { webViews[activeIndex]?.reload() },
                 onShare = { shareUrl() },

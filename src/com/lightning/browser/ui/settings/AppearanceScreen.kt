@@ -65,6 +65,7 @@ import com.lightning.browser.ui.theme.LightningMotion
 import com.lightning.browser.ui.theme.LightningTheme
 import com.lightning.browser.ui.theme.ThemeMode
 import com.lightning.browser.ui.theme.lightningColorsFor
+import com.lightning.browser.ui.theme.lightningGlass
 import com.lightning.browser.ui.theme.rememberLightningHaptics
 import kotlinx.coroutines.launch
 
@@ -76,6 +77,8 @@ fun AppearanceScreen(
     onTabPreviewsChange: (Boolean) -> Unit,
     readingTimeEnabled: Boolean,
     onReadingTimeChange: (Boolean) -> Unit,
+    frostedGlassEnabled: Boolean = false,
+    onFrostedGlassChange: (Boolean) -> Unit = {},
     homeWallpaperEnabled: Boolean = true,
     onHomeWallpaperEnabledChange: (Boolean) -> Unit = {},
     homeWallpaperSource: String = "",
@@ -100,7 +103,7 @@ fun AppearanceScreen(
         }
 
         SettingsSection(title = stringResource(R.string.appearance_section_display)) {
-            GroupedColumn(2) { i, shape ->
+            GroupedColumn(3) { i, shape ->
                 when (i) {
                     0 -> SettingsSwitchRow(
                         title = stringResource(R.string.appearance_tab_previews),
@@ -109,11 +112,18 @@ fun AppearanceScreen(
                         onCheckedChange = onTabPreviewsChange,
                         shape = shape,
                     )
-                    else -> SettingsSwitchRow(
+                    1 -> SettingsSwitchRow(
                         title = stringResource(R.string.appearance_reading_time),
                         summary = stringResource(R.string.appearance_reading_time_summary),
                         checked = readingTimeEnabled,
                         onCheckedChange = onReadingTimeChange,
+                        shape = shape,
+                    )
+                    else -> SettingsSwitchRow(
+                        title = stringResource(R.string.appearance_frosted_glass),
+                        summary = stringResource(R.string.appearance_frosted_glass_summary),
+                        checked = frostedGlassEnabled,
+                        onCheckedChange = onFrostedGlassChange,
                         shape = shape,
                     )
                 }
@@ -139,7 +149,7 @@ fun AppearanceScreen(
         }
 
         Spacer(Modifier.height(24.dp))
-        ThemePreview(themeMode)
+        ThemePreview(themeMode, frostedGlassEnabled)
     }
 }
 
@@ -443,10 +453,16 @@ private fun SegmentedThemePicker(selected: ThemeMode, onSelect: (ThemeMode) -> U
 }
 
 @Composable
-private fun ColumnScope.ThemePreview(themeMode: ThemeMode) {
+private fun ColumnScope.ThemePreview(themeMode: ThemeMode, frostedGlassEnabled: Boolean) {
     // The phone mock renders with the picked mode's token set so the choice
     // is felt before it is applied.
-    val preview = lightningColorsFor(themeMode, isSystemInDarkTheme())
+    val systemDark = isSystemInDarkTheme()
+    val preview = lightningColorsFor(themeMode, systemDark)
+    val previewDark = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK, ThemeMode.AMOLED -> true
+        ThemeMode.SYSTEM -> systemDark
+    }
     Surface(
         color = preview.surface,
         shape = MaterialTheme.shapes.large,
@@ -474,33 +490,49 @@ private fun ColumnScope.ThemePreview(themeMode: ThemeMode) {
                 )
             }
             Spacer(Modifier.height(14.dp))
-            Surface(
-                color = preview.surfaceContainerHigh,
-                shape = CircleShape,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp),
-            ) {}
+                    .height(28.dp)
+                    .lightningGlass(
+                        shape = CircleShape,
+                        colors = preview,
+                        isDark = previewDark,
+                        enabled = frostedGlassEnabled,
+                        fallbackColor = preview.surfaceContainerHigh,
+                    ),
+            )
             Spacer(Modifier.height(16.dp))
-            PreviewTile(preview.surfaceContainer, preview.primary)
+            PreviewTile(preview, previewDark, frostedGlassEnabled, preview.primary)
             Spacer(Modifier.height(8.dp))
-            PreviewTile(preview.surfaceContainer, preview.primaryContainer)
+            PreviewTile(preview, previewDark, frostedGlassEnabled, preview.primaryContainer)
             Spacer(Modifier.height(8.dp))
-            PreviewTile(preview.surfaceContainer, preview.onSurfaceVariant)
+            PreviewTile(preview, previewDark, frostedGlassEnabled, preview.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            PreviewTile(preview.surfaceContainer, preview.tertiaryContainer)
+            PreviewTile(preview, previewDark, frostedGlassEnabled, preview.tertiaryContainer)
         }
     }
 }
 
 @Composable
-private fun PreviewTile(tileColor: Color, dotColor: Color) {
-    Surface(
-        color = tileColor,
-        shape = MaterialTheme.shapes.extraSmall,
+private fun PreviewTile(
+    colors: com.lightning.browser.ui.theme.LightningColors,
+    isDark: Boolean,
+    frostedGlassEnabled: Boolean,
+    dotColor: Color,
+) {
+    Box(
+        contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp),
+            .height(44.dp)
+            .lightningGlass(
+                shape = MaterialTheme.shapes.extraSmall,
+                colors = colors,
+                isDark = isDark,
+                enabled = frostedGlassEnabled,
+                fallbackColor = colors.surfaceContainer,
+            ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

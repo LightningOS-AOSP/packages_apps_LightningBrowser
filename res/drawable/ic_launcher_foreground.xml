@@ -1,47 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Foreground layer for the LightningOS / Thunderbolt adaptive icon.
-  Canvas: 108x108dp (Android adaptive icon standard).
-  Content is kept within the ~66dp-diameter safe zone centered on
-  the canvas, so nothing gets clipped by circle/squircle/rounded-square masks.
--->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Outer ring -->
     <path
-        android:pathData="M24,54 A30,30 0 1,1 84,54 A30,30 0 1,1 24,54"
-        android:fillColor="#00000000"
-        android:strokeWidth="5"
-        android:strokeLineCap="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="24"
-                android:startY="24"
-                android:endX="84"
-                android:endY="84"
-                android:startColor="#9B5DE5"
-                android:endColor="#38BDF8" />
-        </aapt:attr>
-    </path>
-
-    <!-- Lightning bolt -->
-    <path android:pathData="M40.25,26.5 L40.25,56.75 L48.5,56.75 L48.5,81.5 L67.75,48.5 L56.75,48.5 L67.75,26.5 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="40.25"
-                android:startY="26.5"
-                android:endX="48.5"
-                android:endY="81.5"
-                android:startColor="#7C6CF2"
-                android:endColor="#38BDF8" />
-        </aapt:attr>
-    </path>
-
+        android:fillColor="#FFB74D"
+        android:fillAlpha="1.0"
+        android:pathData="M 61.04,33.11 A 2.20,2.20 0 0,0 57.26,31.21 L 37.89,52.31 A 2.20,2.20 0 0,0 39.51,56.00 L 53.95,56.00 A 2.20,2.20 0 0,0 56.02,54.54 L 57.94,49.16 A 2.20,2.20 0 0,0 58.03,48.83 Z" />
+    <path
+        android:fillColor="#A05D00"
+        android:pathData="M 46.96,74.89 A 2.20,2.20 0 0,0 50.74,76.79 L 70.11,55.69 A 2.20,2.20 0 0,0 68.49,52.00 L 54.05,52.00 A 2.20,2.20 0 0,0 51.98,53.46 L 50.06,58.84 A 2.20,2.20 0 0,0 49.97,59.17 Z" />
 </vector>

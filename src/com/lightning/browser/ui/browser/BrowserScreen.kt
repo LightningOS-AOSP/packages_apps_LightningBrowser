@@ -45,6 +45,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -166,6 +167,8 @@ import com.lightning.browser.ui.settings.searchUrl
 import com.lightning.browser.ui.tabs.BrowserTab
 import com.lightning.browser.ui.theme.ExpressiveShapes
 import com.lightning.browser.ui.theme.LightningTheme
+import com.lightning.browser.ui.theme.glassBorderBrush
+import com.lightning.browser.ui.theme.glassFillColor
 import com.lightning.browser.ui.theme.tone
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -2010,6 +2013,41 @@ private const val DOWNLOAD_INTERCEPT_SCRIPT = """
         return false;
     }
 
+    function emitChunk(downloadId, fileName, mime, base64, isLast) {
+        if (window.LightningBlobBridge && window.LightningBlobBridge.receiveBlobChunk) {
+            window.LightningBlobBridge.receiveBlobChunk(downloadId, fileName || '', mime || '', base64 || '', !!isLast);
+        } else if (window.top && window.top !== window) {
+            window.top.postMessage({
+                __lightningBlobChunk: true,
+                downloadId: downloadId,
+                fileName: fileName || '',
+                mime: mime || '',
+                base64: base64 || '',
+                isLast: !!isLast
+            }, '*');
+        }
+    }
+
+    if (window === window.top) {
+        window.addEventListener('message', function(e) {
+            if (e && e.data && e.data.__lightningBlobChunk) {
+                var d = e.data;
+                if (window.LightningBlobBridge && window.LightningBlobBridge.receiveBlobChunk) {
+                    window.LightningBlobBridge.receiveBlobChunk(d.downloadId, d.fileName, d.mime, d.base64, !!d.isLast);
+                }
+            }
+        });
+    } else {
+        window.addEventListener('message', function(e) {
+            if (e && e.data && e.data.__lightningProcessBlob) {
+                var d = e.data;
+                if ((window._blobObjects && window._blobObjects[d.url]) || (d.url && d.url.indexOf('blob:null/') === 0)) {
+                    processBlobOrData(d.url, d.name, d.mime, false);
+                }
+            }
+        });
+    }
+
     function sendBlobChunks(blob, name, mime) {
         if (!blob) return;
         var chunkSize = 512 * 1024;
@@ -2018,9 +2056,7 @@ private const val DOWNLOAD_INTERCEPT_SCRIPT = """
         var finalMime = mime || blob.type || '';
 
         if (totalSize === 0) {
-            if (window.LightningBlobBridge && window.LightningBlobBridge.receiveBlobChunk) {
-                window.LightningBlobBridge.receiveBlobChunk(downloadId, name || '', finalMime, '', true);
-            }
+            emitChunk(downloadId, name || '', finalMime, '', true);
             return;
         }
 
@@ -2035,9 +2071,7 @@ private const val DOWNLOAD_INTERCEPT_SCRIPT = """
                 var base64 = commaIdx >= 0 ? dataUrl.substring(commaIdx + 1) : dataUrl;
                 offset += slice.size;
                 var isLast = (offset >= totalSize);
-                if (window.LightningBlobBridge && window.LightningBlobBridge.receiveBlobChunk) {
-                    window.LightningBlobBridge.receiveBlobChunk(downloadId, name || '', finalMime, base64, isLast);
-                }
+                emitChunk(downloadId, name || '', finalMime, base64, isLast);
                 if (!isLast) {
                     readNext();
                 }
@@ -2053,7 +2087,7 @@ private const val DOWNLOAD_INTERCEPT_SCRIPT = """
     function isEmbeddedElement(url) {
         if (!url) return false;
         try {
-            var tags = ['iframe', 'frame', 'embed', 'object', 'video', 'audio', 'img', 'source'];
+            var tags = ['embed', 'object', 'video', 'audio', 'img', 'source'];
             for (var t = 0; t < tags.length; t++) {
                 var els = document.getElementsByTagName(tags[t]);
                 for (var i = 0; i < els.length; i++) {
@@ -2078,29 +2112,61 @@ private const val DOWNLOAD_INTERCEPT_SCRIPT = """
 
         if (url.startsWith('data:')) {
             try {
-                fetch(url).then(function(res) {
-                    return res.blob();
-                }).then(function(blob) {
-                    sendBlobChunks(blob, effectiveName, effectiveMime || blob.type);
-                }).catch(function() {
-                    var commaIdx = url.indexOf(',');
-                    var base64 = commaIdx >= 0 ? url.substring(commaIdx + 1) : url;
-                    var header = commaIdx >= 0 ? url.substring(5, commaIdx) : '';
-                    var mime = header.split(';')[0] || effectiveMime;
-                    if (window.LightningBlobBridge && window.LightningBlobBridge.receiveBlobChunk) {
-                        var downloadId = 'dl_' + Date.now();
-                        window.LightningBlobBridge.receiveBlobChunk(downloadId, effectiveName, mime, base64, true);
-                    }
-                });
-            } catch(e) {
                 var commaIdx = url.indexOf(',');
-                var base64 = commaIdx >= 0 ? url.substring(commaIdx + 1) : url;
-                if (window.LightningBlobBridge && window.LightningBlobBridge.receiveBlobChunk) {
-                    var downloadId = 'dl_' + Date.now();
-                    window.LightningBlobBridge.receiveBlobChunk(downloadId, effectiveName, effectiveMime, base64, true);
+                var header = commaIdx >= 0 ? url.substring(5, commaIdx) : '';
+                var rawPayload = commaIdx >= 0 ? url.substring(commaIdx + 1) : url;
+                var mime = header.split(';')[0] || effectiveMime;
+                var isBase64 = header.toLowerCase().indexOf(';base64') !== -1;
+                var base64;
+                if (isBase64) {
+                    base64 = rawPayload;
+                } else {
+                    var decodedText = decodeURIComponent(rawPayload);
+                    var bytes = new TextEncoder().encode(decodedText);
+                    var binary = '';
+                    for (var i = 0; i < bytes.length; i++) {
+                        binary += String.fromCharCode(bytes[i]);
+                    }
+                    base64 = btoa(binary);
                 }
+                var downloadId = 'dl_' + Date.now() + '_' + Math.random().toString(36).substring(2);
+                emitChunk(downloadId, effectiveName, mime, base64, true);
+            } catch(e) {
+                console.error('Failed to process data URL:', e);
             }
             return;
+        }
+
+        var cachedBlob = (window._blobObjects && window._blobObjects[url]) || null;
+        if (!cachedBlob && window.frames) {
+            for (var f = 0; f < window.frames.length; f++) {
+                try {
+                    var fb = window.frames[f]._blobObjects && window.frames[f]._blobObjects[url];
+                    if (fb) {
+                        cachedBlob = fb;
+                        break;
+                    }
+                } catch(e) {}
+            }
+        }
+        if (url.startsWith('blob:') && cachedBlob) {
+            sendBlobChunks(cachedBlob, effectiveName, effectiveMime || cachedBlob.type);
+            return;
+        }
+        if (url.startsWith('blob:') && window === window.top && window.frames && window.frames.length > 0) {
+            for (var f = 0; f < window.frames.length; f++) {
+                try {
+                    window.frames[f].postMessage({
+                        __lightningProcessBlob: true,
+                        url: url,
+                        name: effectiveName,
+                        mime: effectiveMime
+                    }, '*');
+                } catch(e) {}
+            }
+            if (url.indexOf('blob:null/') === 0) {
+                return;
+            }
         }
 
         try {
@@ -2151,10 +2217,41 @@ private const val DOWNLOAD_INTERCEPT_SCRIPT = """
         return origClick.apply(this, arguments);
     };
 
+    var origDispatchEvent = HTMLAnchorElement.prototype.dispatchEvent;
+    HTMLAnchorElement.prototype.dispatchEvent = function(event) {
+        if (event && event.type === 'click') {
+            var href = this.getAttribute('href') || this.href;
+            var name = this.getAttribute('download') || this.download;
+            var hasDownloadAttr = this.hasAttribute('download') || (typeof this.download === 'string' && this.download !== '');
+            if (name) {
+                window._lastDownloadFileName = name;
+            }
+            if (href && (href.startsWith('blob:') || href.startsWith('data:'))) {
+                if (hasDownloadAttr || name) {
+                    processBlobOrData(href, name, '', false);
+                    return true;
+                }
+            }
+        }
+        return origDispatchEvent.apply(this, arguments);
+    };
+
     document.addEventListener('click', function(e) {
-        var el = e.target;
-        while (el && el.tagName !== 'A') {
-            el = el.parentElement;
+        var el = null;
+        if (e.composedPath) {
+            var path = e.composedPath();
+            for (var p = 0; p < path.length; p++) {
+                if (path[p] && path[p].tagName === 'A') {
+                    el = path[p];
+                    break;
+                }
+            }
+        }
+        if (!el) {
+            el = e.target;
+            while (el && el.tagName !== 'A') {
+                el = el.parentElement;
+            }
         }
         if (el && el.tagName === 'A') {
             var href = el.getAttribute('href') || el.href;
@@ -2177,11 +2274,25 @@ private const val DOWNLOAD_INTERCEPT_SCRIPT = """
         var origCreateObjectURL = window.URL.createObjectURL;
         window.URL.createObjectURL = function(blob) {
             var url = origCreateObjectURL.apply(this, arguments);
-            if (url && blob && blob.type) {
-                window._blobTypes = window._blobTypes || {};
-                window._blobTypes[url] = blob.type;
+            if (url && blob) {
+                window._blobObjects = window._blobObjects || {};
+                window._blobObjects[url] = blob;
+                if (blob.type) {
+                    window._blobTypes = window._blobTypes || {};
+                    window._blobTypes[url] = blob.type;
+                }
             }
             return url;
+        };
+    }
+    if (window.URL && window.URL.revokeObjectURL) {
+        var origRevokeObjectURL = window.URL.revokeObjectURL;
+        window.URL.revokeObjectURL = function(url) {
+            setTimeout(function() {
+                if (window._blobObjects) delete window._blobObjects[url];
+                if (window._blobTypes) delete window._blobTypes[url];
+                origRevokeObjectURL.call(window.URL, url);
+            }, 10000);
         };
     }
 })();
@@ -2299,6 +2410,8 @@ private fun BrowserPage(
                 setOnTouchListener { _, _ -> !config.isActive }
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.setSupportMultipleWindows(true)
+                settings.javaScriptCanOpenWindowsAutomatically = true
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.allowContentAccess = true
                 settings.allowFileAccess = false
@@ -2348,6 +2461,13 @@ private fun BrowserPage(
                     ),
                     "LightningBlobBridge",
                 )
+                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                        this,
+                        DOWNLOAD_INTERCEPT_SCRIPT,
+                        setOf("*"),
+                    )
+                }
                 addJavascriptInterface(
                     object {
                         @JavascriptInterface
@@ -2394,17 +2514,66 @@ private fun BrowserPage(
                         val jsonMime = JSONObject.quote(mimeType ?: "")
                         val js = """
                             (function() {
-                                if (window._lightningProcessBlob) {
-                                    window._lightningProcessBlob($jsonUrl, $jsonFallbackName, $jsonMime, true);
+                                if (!window._lightningProcessBlob) {
+                                    return 'missing_hook';
                                 }
+                                window._lightningProcessBlob($jsonUrl, $jsonFallbackName, $jsonMime, true);
+                                return 'dispatched';
                             })();
                         """.trimIndent()
-                        post { evaluateJavascript(js, null) }
+                        post {
+                            evaluateJavascript(js) { res ->
+                                if (res == "\"missing_hook\"" || res == "null") {
+                                    evaluateJavascript(DOWNLOAD_INTERCEPT_SCRIPT) {
+                                        evaluateJavascript(js, null)
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         config.onDownload(url, userAgent, contentDisposition, mimeType)
                     }
                 }
                 webChromeClient = object : WebChromeClient() {
+                    override fun onCreateWindow(
+                        view: WebView?,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: android.os.Message?,
+                    ): Boolean {
+                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                        val popupDialog = android.app.Dialog(
+                            context,
+                            android.R.style.Theme_DeviceDefault_Light_NoActionBar_Fullscreen,
+                        )
+                        val popupWebView = WebView(context).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.setSupportMultipleWindows(true)
+                            settings.javaScriptCanOpenWindowsAutomatically = true
+                            settings.userAgentString = view?.settings?.userAgentString ?: settings.userAgentString
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                            webViewClient = object : WebViewClient() {}
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onCloseWindow(window: WebView?) {
+                                    runCatching { popupDialog.dismiss() }
+                                }
+                            }
+                        }
+                        popupDialog.setContentView(popupWebView)
+                        popupDialog.setOnDismissListener {
+                            runCatching {
+                                popupWebView.stopLoading()
+                                popupWebView.destroy()
+                            }
+                        }
+                        popupDialog.show()
+                        transport.webView = popupWebView
+                        resultMsg.sendToTarget()
+                        return true
+                    }
+
                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                         config.onProgress(newProgress)
                         if (newProgress >= 25 && view != null) {
@@ -3085,8 +3254,16 @@ private fun UrlRow(
                 keyboardActions = KeyboardActions(onGo = { onSubmit() }),
                 shape = RoundedCornerShape(28.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = colors.surfaceContainerHigh,
-                    unfocusedContainerColor = colors.surfaceContainerHigh,
+                    focusedContainerColor = if (LightningTheme.frostedGlass) {
+                        glassFillColor(colors, LightningTheme.isDark, elevated = true)
+                    } else {
+                        colors.surfaceContainerHigh
+                    },
+                    unfocusedContainerColor = if (LightningTheme.frostedGlass) {
+                        glassFillColor(colors, LightningTheme.isDark, elevated = true)
+                    } else {
+                        colors.surfaceContainerHigh
+                    },
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     cursorColor = colors.primary,
@@ -3103,12 +3280,19 @@ private fun UrlRow(
                 )
             }
         } else {
+            val isDark = LightningTheme.isDark
+            val frosted = LightningTheme.frostedGlass
             Surface(
                 onClick = { if (browserVisible) onEditStart() },
                 enabled = browserVisible,
-                color = if (floating) colors.surfaceContainerHigh.copy(alpha = 0.92f) else colors.surfaceContainerHigh,
+                color = when {
+                    frosted -> glassFillColor(colors, isDark, elevated = true)
+                    floating -> colors.surfaceContainerHigh.copy(alpha = 0.92f)
+                    else -> colors.surfaceContainerHigh
+                },
                 shape = RoundedCornerShape(26.dp),
-                shadowElevation = if (floating) 8.dp else 0.dp,
+                border = if (frosted) BorderStroke(1.dp, glassBorderBrush(isDark)) else null,
+                shadowElevation = if (frosted) 0.dp else if (floating) 8.dp else 0.dp,
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp),

@@ -334,6 +334,7 @@ object BrowserDownloads {
                 val rawName = fileName.trim().ifEmpty { null } ?: "download_${System.currentTimeMillis()}"
                 val extractedMime = mimeType.ifBlank { null }
                 val effectiveMime = when {
+                    extractedMime.equals("attachment/json", ignoreCase = true) -> "application/json"
                     !extractedMime.isNullOrBlank() && extractedMime != "application/octet-stream" && extractedMime != "text/plain" -> extractedMime
                     else -> mimeTypeFromFileName(rawName) ?: extractedMime ?: "application/octet-stream"
                 }
@@ -404,12 +405,21 @@ object BrowserDownloads {
         relativePath: String = BrowserStore.effectiveDownloadRelativePath(context),
     ): Boolean {
         return runCatching {
-            val base64Data = if (dataUriOrBase64.contains(",")) {
+            val rawPayload = if (dataUriOrBase64.contains(",")) {
                 dataUriOrBase64.substringAfter(",")
             } else {
                 dataUriOrBase64
             }
-            val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+            val header = if (dataUriOrBase64.startsWith("data:", ignoreCase = true) && dataUriOrBase64.contains(",")) {
+                dataUriOrBase64.substringAfter("data:").substringBefore(",")
+            } else {
+                ""
+            }
+            val bytes = if (dataUriOrBase64.startsWith("data:", ignoreCase = true) && !header.contains(";base64", ignoreCase = true)) {
+                java.net.URLDecoder.decode(rawPayload, "UTF-8").toByteArray(Charsets.UTF_8)
+            } else {
+                Base64.decode(rawPayload, Base64.DEFAULT)
+            }
             val extractedMime = mimeTypeFromDataUri(dataUriOrBase64)
             val rawName = fileName?.trim()?.ifEmpty { null } ?: "download_${System.currentTimeMillis()}"
             val effectiveMime = when {
@@ -1230,7 +1240,7 @@ object BrowserDownloads {
             "text/plain" -> ".txt"
             "text/html" -> ".html"
             "text/csv" -> ".csv"
-            "application/json" -> ".json"
+            "application/json", "attachment/json" -> ".json"
             "video/mp4" -> ".mp4"
             "audio/mpeg" -> ".mp3"
             "audio/wav", "audio/x-wav" -> ".wav"

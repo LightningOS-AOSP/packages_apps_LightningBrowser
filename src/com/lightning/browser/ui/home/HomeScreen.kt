@@ -1,7 +1,10 @@
 package com.lightning.browser.ui.home
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -51,6 +54,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -69,8 +74,12 @@ import com.lightning.browser.ui.components.GroupedColumn
 import com.lightning.browser.ui.components.ShapedIcon
 import com.lightning.browser.ui.theme.EyebrowTextStyle
 import com.lightning.browser.ui.theme.ExpressiveShapes
+import com.lightning.browser.ui.theme.GlassTier
 import com.lightning.browser.ui.theme.LightningColors
 import com.lightning.browser.ui.theme.LightningTheme
+import com.lightning.browser.ui.theme.glassBorderBrush
+import com.lightning.browser.ui.theme.glassFillColor
+import com.lightning.browser.ui.theme.glassSheenBrush
 import com.lightning.browser.ui.theme.rememberLightningHaptics
 import com.lightning.browser.ui.theme.tone
 import com.lightning.browser.ui.theme.WordmarkTextStyle
@@ -90,6 +99,7 @@ fun HomeScreen(
     incognito: Boolean = false,
     homeWallpaperEnabled: Boolean = true,
     homeWallpaperSource: String = "",
+    frostedGlassEnabled: Boolean = false,
     bottomContentPadding: androidx.compose.ui.unit.Dp = 12.dp,
     modifier: Modifier = Modifier,
 ) {
@@ -109,6 +119,8 @@ fun HomeScreen(
         value = if (path != null) HomeWallpaper.loadBitmap(context, path, 1440, 2400) else null
     }
     val hasWallpaper = wallpaperBitmap != null
+    val scrollState = rememberScrollState()
+    val scrollFactor = (scrollState.value / 160f).coerceIn(0f, 1f)
 
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -144,13 +156,18 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp)
                 .padding(top = 24.dp, bottom = bottomContentPadding),
         ) {
             HomeHeader(onOpenProfile = onOpenProfile)
             Spacer(Modifier.height(20.dp))
-            SearchBar(onOpenSearch = onOpenSearch, hasWallpaper = hasWallpaper)
+            SearchBar(
+                onOpenSearch = onOpenSearch,
+                hasWallpaper = hasWallpaper,
+                frostedGlassEnabled = frostedGlassEnabled,
+                scrollFactor = scrollFactor,
+            )
             Spacer(Modifier.height(16.dp))
             AnimatedVisibility(
                 visible = showClipboardBanner,
@@ -162,6 +179,8 @@ fun HomeScreen(
                         onOpen = onOpenClipboardBanner,
                         onDismiss = onDismissClipboardBanner,
                         hasWallpaper = hasWallpaper,
+                        frostedGlassEnabled = frostedGlassEnabled,
+                        scrollFactor = scrollFactor,
                     )
                     Spacer(Modifier.height(16.dp))
                 }
@@ -173,7 +192,7 @@ fun HomeScreen(
                 IncognitoNotice()
                 Spacer(Modifier.height(20.dp))
             }
-            QuickAccessRow(pinnedSites, onOpenSite, onAddPinned, onRemovePinned, hasWallpaper)
+            QuickAccessRow(pinnedSites, onOpenSite, onAddPinned, onRemovePinned, hasWallpaper, frostedGlassEnabled)
             Spacer(Modifier.height(28.dp))
             Text(
                 text = stringResource(R.string.home_recent_header),
@@ -181,7 +200,7 @@ fun HomeScreen(
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
-            RecentList(recentPages, onOpenSite, hasWallpaper)
+            RecentList(recentPages, onOpenSite, hasWallpaper, frostedGlassEnabled, scrollFactor)
         }
     }
 }
@@ -229,11 +248,28 @@ private fun HomeHeader(onOpenProfile: () -> Unit) {
 }
 
 @Composable
-private fun SearchBar(onOpenSearch: () -> Unit, hasWallpaper: Boolean = false) {
+private fun SearchBar(
+    onOpenSearch: () -> Unit,
+    hasWallpaper: Boolean = false,
+    frostedGlassEnabled: Boolean = false,
+    scrollFactor: Float = 0f,
+) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
+    val targetColor = when {
+        frostedGlassEnabled -> glassFillColor(colors, isDark, scrollFactor)
+        hasWallpaper -> colors.surfaceContainerHigh.copy(alpha = 0.82f)
+        else -> colors.surfaceContainerHigh
+    }
+    val containerColor by animateColorAsState(targetColor, tween(220), label = "homeSearchGlass")
+    val border = when {
+        frostedGlassEnabled -> BorderStroke(1.dp, glassBorderBrush(isDark, 1f + 0.15f * scrollFactor))
+        hasWallpaper -> BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f))
+        else -> null
+    }
     Surface(
-        color = if (hasWallpaper) colors.surfaceContainerHigh.copy(alpha = 0.82f) else colors.surfaceContainerHigh,
-        border = if (hasWallpaper) BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)) else null,
+        color = containerColor,
+        border = border,
         shape = CircleShape,
         onClick = onOpenSearch,
         modifier = Modifier
@@ -242,7 +278,9 @@ private fun SearchBar(onOpenSearch: () -> Unit, hasWallpaper: Boolean = false) {
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 20.dp, end = 10.dp),
+            modifier = Modifier
+                .then(if (frostedGlassEnabled) Modifier.background(glassSheenBrush(isDark)) else Modifier)
+                .padding(start = 20.dp, end = 10.dp),
         ) {
             Icon(
                 imageVector = Icons.Filled.Search,
@@ -281,16 +319,29 @@ private fun ClipboardUrlHomeBanner(
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
     hasWallpaper: Boolean = false,
+    frostedGlassEnabled: Boolean = false,
+    scrollFactor: Float = 0f,
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
     val haptics = rememberLightningHaptics()
+    val bannerColor by animateColorAsState(
+        targetValue = when {
+            frostedGlassEnabled -> glassFillColor(colors, isDark, scrollFactor)
+            hasWallpaper -> colors.surfaceContainerHigh.copy(alpha = 0.86f)
+            else -> colors.surfaceContainerHigh
+        },
+        animationSpec = tween(220),
+        label = "clipBannerGlass",
+    )
     Surface(
         onClick = {
             haptics.confirm()
             onOpen()
         },
         shape = RoundedCornerShape(24.dp),
-        color = if (hasWallpaper) colors.surfaceContainerHigh.copy(alpha = 0.86f) else colors.surfaceContainerHigh,
+        color = bannerColor,
+        border = if (frostedGlassEnabled) BorderStroke(1.dp, glassBorderBrush(isDark)) else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -365,8 +416,10 @@ private fun QuickAccessRow(
     onAddPinned: () -> Unit,
     onRemovePinned: (PinnedSite) -> Unit,
     hasWallpaper: Boolean = false,
+    frostedGlassEnabled: Boolean = false,
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
     val haptics = rememberLightningHaptics()
     LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(pinnedSites) { i, site ->
@@ -417,7 +470,12 @@ private fun QuickAccessRow(
                 Surface(
                     onClick = onAddPinned,
                     shape = RoundedCornerShape(20.dp),
-                    color = if (hasWallpaper) colors.surfaceContainerHigh.copy(alpha = 0.82f) else colors.surfaceContainerHigh,
+                    color = when {
+                        frostedGlassEnabled -> glassFillColor(colors, isDark)
+                        hasWallpaper -> colors.surfaceContainerHigh.copy(alpha = 0.82f)
+                        else -> colors.surfaceContainerHigh
+                    },
+                    border = if (frostedGlassEnabled) BorderStroke(1.dp, glassBorderBrush(isDark)) else null,
                     modifier = Modifier.size(64.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -441,9 +499,11 @@ private fun RecentList(
     pages: List<RecentPage>,
     onOpenSite: (String) -> Unit,
     hasWallpaper: Boolean = false,
+    frostedGlassEnabled: Boolean = false,
+    scrollFactor: Float = 0f,
 ) {
     GroupedColumn(pages.size) { i, shape ->
-        RecentRow(pages[i], shape, i, onOpenSite, hasWallpaper)
+        RecentRow(pages[i], shape, i, onOpenSite, hasWallpaper, frostedGlassEnabled, scrollFactor)
     }
 }
 
@@ -454,13 +514,26 @@ private fun RecentRow(
     index: Int,
     onOpenSite: (String) -> Unit,
     hasWallpaper: Boolean = false,
+    frostedGlassEnabled: Boolean = false,
+    scrollFactor: Float = 0f,
 ) {
     val colors = LightningTheme.colors
+    val isDark = LightningTheme.isDark
     val tone = colors.tone(index)
+    val rowColor by animateColorAsState(
+        targetValue = when {
+            frostedGlassEnabled -> glassFillColor(colors, isDark, scrollFactor, tier = GlassTier.SUBTLE)
+            hasWallpaper -> colors.surfaceContainerHigh.copy(alpha = 0.82f)
+            else -> colors.surfaceContainerHigh
+        },
+        animationSpec = tween(220),
+        label = "recentRowGlass",
+    )
     Surface(
         onClick = { onOpenSite(page.url.ifBlank { page.domain }) },
         shape = shape,
-        color = if (hasWallpaper) colors.surfaceContainerHigh.copy(alpha = 0.82f) else colors.surfaceContainerHigh,
+        color = rowColor,
+        border = if (frostedGlassEnabled) BorderStroke(1.dp, glassBorderBrush(isDark, 0.7f)) else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
