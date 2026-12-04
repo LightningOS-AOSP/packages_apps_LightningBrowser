@@ -704,11 +704,11 @@ fun LightningBrowserRoot(
         if (!incognito) BrowserStore.saveAutoCloseInactiveDays(context, autoCloseInactiveDays)
     }
     LaunchedEffect(activeIndex, screen) {
-        if (!incognito && screen == LightningScreen.BROWSER) {
+        if (screen == LightningScreen.BROWSER) {
             val tab = tabs.getOrNull(activeIndex)
-            if (tab != null && !tab.private) {
+            if (tab != null) {
                 val now = System.currentTimeMillis()
-                if (now - tab.lastActiveAt > 60_000L) {
+                if (now - tab.lastActiveAt > 1_000L) {
                     tabs[activeIndex] = tab.copy(lastActiveAt = now)
                 }
             }
@@ -1376,7 +1376,7 @@ fun LightningBrowserRoot(
             0
         } else {
             val index = activeIndex.coerceIn(tabs.indices)
-            tabs[index] = tabs[index].copy(url = url, domain = hostOf(url))
+            tabs[index] = tabs[index].copy(url = url, domain = hostOf(url), lastActiveAt = System.currentTimeMillis())
             index
         }
         activeIndex = targetIdx
@@ -1393,7 +1393,12 @@ fun LightningBrowserRoot(
         val existingEmpty = tabs.indexOfFirst { it.url.isEmpty() && it.private == isPrivateNewTab }
         var createdId: String? = null
         val targetIdx = if (existingEmpty >= 0) {
-            tabs[existingEmpty] = tabs[existingEmpty].copy(title = host, domain = host, url = url)
+            tabs[existingEmpty] = tabs[existingEmpty].copy(
+                title = host,
+                domain = host,
+                url = url,
+                lastActiveAt = System.currentTimeMillis(),
+            )
             existingEmpty
         } else {
             val tab = BrowserTab(title = host, domain = host, url = url, private = isPrivateNewTab)

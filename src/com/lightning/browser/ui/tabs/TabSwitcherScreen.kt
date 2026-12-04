@@ -144,13 +144,15 @@ fun TabSwitcherScreen(
 
     val queryTrimmed = searchQuery.trim()
     val modeTabs = remember(tabs.toList(), showPrivateOnly) {
-        tabs.mapIndexed { idx, tab -> idx to tab }.filter { (_, tab) ->
-            when (showPrivateOnly) {
-                null -> true
-                true -> tab.private
-                false -> !tab.private
+        tabs.mapIndexed { idx, tab -> idx to tab }
+            .filter { (_, tab) ->
+                when (showPrivateOnly) {
+                    null -> true
+                    true -> tab.private
+                    false -> !tab.private
+                }
             }
-        }
+            .sortedByDescending { (_, tab) -> tab.lastActiveAt }
     }
     val filteredTabs = remember(modeTabs, queryTrimmed) {
         modeTabs.filter { (_, tab) ->
