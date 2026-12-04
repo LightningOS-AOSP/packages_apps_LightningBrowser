@@ -2410,6 +2410,8 @@ private fun BrowserPage(
                 setOnTouchListener { _, _ -> !config.isActive }
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.setSupportMultipleWindows(true)
+                settings.javaScriptCanOpenWindowsAutomatically = true
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.allowContentAccess = true
                 settings.allowFileAccess = false
@@ -2533,6 +2535,45 @@ private fun BrowserPage(
                     }
                 }
                 webChromeClient = object : WebChromeClient() {
+                    override fun onCreateWindow(
+                        view: WebView?,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: android.os.Message?,
+                    ): Boolean {
+                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                        val popupDialog = android.app.Dialog(
+                            context,
+                            android.R.style.Theme_DeviceDefault_Light_NoActionBar_Fullscreen,
+                        )
+                        val popupWebView = WebView(context).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.setSupportMultipleWindows(true)
+                            settings.javaScriptCanOpenWindowsAutomatically = true
+                            settings.userAgentString = view?.settings?.userAgentString ?: settings.userAgentString
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                            webViewClient = object : WebViewClient() {}
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onCloseWindow(window: WebView?) {
+                                    runCatching { popupDialog.dismiss() }
+                                }
+                            }
+                        }
+                        popupDialog.setContentView(popupWebView)
+                        popupDialog.setOnDismissListener {
+                            runCatching {
+                                popupWebView.stopLoading()
+                                popupWebView.destroy()
+                            }
+                        }
+                        popupDialog.show()
+                        transport.webView = popupWebView
+                        resultMsg.sendToTarget()
+                        return true
+                    }
+
                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                         config.onProgress(newProgress)
                         if (newProgress >= 25 && view != null) {
