@@ -1,0 +1,7 @@
+/.gradle/
+/.kotlin/
+/build/
+/local.properties
+/gradle.properties
+/settings.gradle.kts
+/build.gradle.kts
